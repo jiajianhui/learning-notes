@@ -9,35 +9,43 @@
 下面按执行顺序读 `server/Dockerfile`。可以想象自己正在准备镜像里的 `/app` 目录，左手边是 Mac 上的 `server/`，右手边是即将交付的文件。
 
 ```dockerfile
-# ① 从已经装好 Node.js 24 的 Linux 镜像开始，补装 OpenSSL
+# ① 选一个已装好 Node.js 24 和 npm 的 Linux 基础镜像。
 FROM node:24-bookworm-slim
+# 更新软件包索引，安装 Prisma 工具需要的 OpenSSL，最后清理下载的索引。
 RUN apt-get update \
     && apt-get install -y --no-install-recommends openssl \
     && rm -rf /var/lib/apt/lists/*
 
-# ② 选好工作目录。后面的相对目标路径和 RUN 命令都以 /app 为起点
+# ② 在镜像里把 /app 设为工作目录。如果目录还不存在，Docker 会创建它。
+# 接下来 RUN 命令都在 /app 下执行，COPY 的目标写 ./ 就表示放进 /app/。
 WORKDIR /app
 
-# ③ 先把依赖清单复制到 /app，再按锁文件安装依赖（包括 Prisma CLI、TypeScript、tsx）
+# ③ 把 Mac 上 server/ 里的依赖清单和锁文件复制到镜像的 /app/。
 COPY package.json package-lock.json ./
+# 按锁文件把依赖装到 /app/node_modules/。--include=dev 会一并装上 Prisma CLI、TypeScript 和 tsx。
 RUN npm ci --include=dev
 
-# ④ 把 Mac 上的后端文件复制进镜像。例如 prisma/migrations 会进入 /app/prisma/migrations
+# ④ COPY 左边从 Mac 的 server/ 取文件，右边是镜像内的目标位置。
+# 第一行把 server/prisma/ 复制到 /app/prisma/，模型文件和迁移文件都会随镜像交付。
 COPY prisma ./prisma
 COPY prisma.config.ts tsconfig.json ./
 COPY src ./src
 COPY scripts ./scripts
 
-# ⑤ 在 /app 生成访问数据库的客户端代码，再检查 TypeScript 类型
+# ⑤ db:generate 读取 /app/prisma/schema.prisma，把后端查询文章等数据要用的 Prisma Client
+# 生成到 /app/src/generated/prisma/。命令前的 DATABASE_URL 只供这次生成时加载配置使用。
 RUN DATABASE_URL=postgresql://build:build@postgres:5432/build npm run db:generate
+# 接着检查后端 TypeScript 代码，包括它对刚生成的 Client 的调用。--noEmit 表示只检查，不输出 JS 文件。
 RUN npx tsc --noEmit
 
-# ⑥ 给以后运行的程序设置默认环境，标明 API 使用的容器端口
+# ⑥ 设置容器运行时的默认值：使用生产环境，API 监听 3001 端口。
 ENV NODE_ENV=production
 ENV PORT=3001
+# 标明容器使用 3001 端口。宿主机怎样访问这个端口，由 Compose 的 ports 配置决定。
 EXPOSE 3001
 
-# ⑦ 记下默认启动命令。构建到这里就结束了，Express 要等容器启动时才运行
+# ⑦ 把 npm run start 记为默认启动命令，留到容器启动时执行。
+# 它会调用 /app/package.json 里的 start 脚本，用 tsx 运行 src/server.ts，启动 Express。
 CMD ["npm", "run", "start"]
 ```
 
@@ -50,7 +58,13 @@ DATABASE_URL=postgresql://build:build@postgres:5432/build     npm run db:generat
 └─ 仅给右边这个命令及其子进程使用的环境变量                    └─ package.json 中的 prisma generate
 ```
 
-地址按 `用户名:密码@主机:端口/库名` 排列。这里用户名、密码和库名都写成了示例值 `build`。`prisma.config.ts` 加载时可以从 `process.env.DATABASE_URL` 读到它。这一步实际读取的是 `prisma/schema.prisma`，生成的是镜像里 `/app/src/generated/prisma/` 下的代码；生成 Client 无需连接 PostgreSQL，也不会执行迁移。这个临时赋值随命令结束而失效。服务器启动 API 时，Compose 会另外传入正式连接地址。
+地址按 `用户名:密码@主机:端口/库名` 排列。这里的 `build` 是示例用户名、密码和库名。加载 `prisma.config.ts` 时，Prisma 可以读到这个临时值。**生成客户端只需要模型定义，这时 PostgreSQL 可以还没启动。**
+
+以“后台要查询文章列表”为例，看看 `npm run db:generate` 为它准备了什么：
+
+1. **读模型。** 第 ④ 步的 `COPY prisma ./prisma` 已经把 Mac 上的 `server/prisma/schema.prisma` 复制到镜像里的 `/app/prisma/schema.prisma`。`prisma generate` 打开这份文件，就能读到 `model Article`，知道文章有 `title`、`slug` 等字段。
+2. **生成后端要用的 TypeScript 文件。** 同一份 schema 写了 `output = "../src/generated/prisma"`。从 schema 所在的 `/app/prisma/` 往上一级到 `/app/`，再进入 `src/generated/prisma/`，就是生成位置。其中的 `client.ts` 导出 `PrismaClient`，供后端创建数据库客户端。
+3. **上线后用这份代码查文章。** API 容器启动时，`src/db/client.ts` 导入生成的 `PrismaClient`，用 Compose 传入的正式 `DATABASE_URL` 配置连接，创建 `prisma` 对象。等文章列表请求到达，后端才调用 `prisma.article.findMany(...)` 向 PostgreSQL 查询文章。
 
 管理端在自己的 `admin-web-antd/Dockerfile` 里按类似顺序准备 Node.js 和依赖，接着用 `RUN npm run build` 生成 `.next/`。到这里，两个应用各有一份制作说明。下一步要告诉 Docker 去哪里找它们、成品叫什么，这才用到 `deploy/` 下的两份 Compose 文件。
 
@@ -82,9 +96,9 @@ flowchart TD
     W --> WI["管理端镜像 · mini-cms-admin:v1"]
 ```
 
-Mac 要从源码制作镜像，所以构建时读两份文件：`docker-compose.yml` 给出镜像名称，`docker-compose.build.yml` 补上源码目录和构建参数。服务器直接拉取成品镜像，拉取和启动时都只需用 `-f` 指定 `docker-compose.yml`。
+这两份文件在构建时会合成一份配置，拆开是为了让 Mac 试跑和服务器上线共用 `docker-compose.yml`，只有从源码制作镜像时才需要额外读取 `docker-compose.build.yml`。
 
-例如 `api` 的 `image` 写的是 `${IMAGE_PREFIX}/mini-cms-api:${IMAGE_TAG}`。如果 `IMAGE_TAG=v1`，成品名称就以 `mini-cms-api:v1` 结尾，前面还带着自己的仓库地址。它的 `build.context` 写的是 `../server`：从第一份 Compose 文件所在的 `deploy/` 退回项目根目录，再进入 `server/`。这也解释了第 1 节里 `COPY src ./src` 为什么取到的是后端的 `server/src/`。
+例如 `api` 的 `image` 写的是 `${IMAGE_PREFIX}/mini-cms-api:${IMAGE_TAG}`。如果 `IMAGE_TAG=v1`，成品名称就以 `mini-cms-api:v1` 结尾，前面还带着自己的仓库地址。`build.context` 指定构建镜像时从哪个项目目录取文件：API 用 `server/`，管理端用 `admin-web-antd/`，各用自己的项目根目录。
 
 ### 管理端的 API 地址在哪一步确定？
 
@@ -131,10 +145,16 @@ services:
 第 1 节里的 `CMD ["npm", "run", "start"]` 给 API 镜像留了一个默认命令。上线还需要保证表结构是新版程序需要的样子，所以 `docker-compose.yml` 在 `api` 服务下写了 `command`，**用下面整条命令替换镜像的默认命令**：
 
 ```yaml
-command: ["sh", "-c", "npm run db:migrate:deploy && npm run start"]
+# deploy/docker-compose.yml 节选
+services:
+  api:
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["sh", "-c", "npm run db:migrate:deploy && npm run start"]
 ```
 
-1. Compose 先启动 PostgreSQL。API 配置了 `depends_on.postgres.condition: service_healthy`，所以会等数据库的 `pg_isready` 健康检查通过。
+1. `api` 下的 `depends_on` 表示 API 启动前要等 `postgres`。等到什么时候？同一文件里，`postgres` 服务用 `healthcheck` 运行 `pg_isready`，检查数据库能否接受连接。检查通过后，`service_healthy` 这个条件就满足了，Compose 才启动 API。
 2. API 容器启动后，`sh -c` 让 shell 执行引号里的命令。左半句调用 `prisma migrate deploy`，使用刚传入的正式地址连接数据库，应用 `/app/prisma/migrations/` 中尚未执行的迁移。这些文件早在第 1 节就由 `COPY prisma ./prisma` 放进了镜像。
 3. `&&` 表示左半句成功才运行右半句。`npm run start` 最终执行 `tsx src/server.ts`，Express 开始监听 3001。若迁移失败，这次启动就停在迁移这一步。
 
