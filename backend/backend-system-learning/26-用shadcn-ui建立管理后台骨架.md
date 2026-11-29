@@ -305,7 +305,7 @@ export function isRequestCanceled(error: unknown) {
 ADMIN_WEB_ORIGINS=http://localhost:3000,http://localhost:3002
 ```
 
-`server/.env.example` 同步更新。第 18A 章已经建立测试环境，还要把 `.env.test` 和 `.env.test.example` 中的 `ADMIN_WEB_ORIGIN` 改为 `ADMIN_WEB_ORIGINS=http://localhost:3000,http://localhost:3002`，测试数据库地址保持不变。否则测试导入新 `app.ts` 时会因缺少配置而失败。
+`server/.env.example` 同步更新。若已按第 18A 章建立测试环境，还要把 `.env.test` 和 `.env.test.example` 中的 `ADMIN_WEB_ORIGIN` 改为 `ADMIN_WEB_ORIGINS=http://localhost:3000,http://localhost:3002`，测试数据库地址保持不变。否则测试导入新 `app.ts` 时会因缺少配置而失败。
 
 在 `app.ts` 中把来源解析成集合：
 
@@ -334,7 +334,7 @@ app.use(cors({
       return;
     }
 
-    callback(new Error("CORS origin not allowed"));
+    callback(null, false);
   },
   credentials: true,
 }));
@@ -360,7 +360,7 @@ app.use((request, _response, next) => {
 
 不要把 `origin` 改成 `*`。携带 Cookie 时需要准确返回受信任来源，CORS 也不能代替认证和写请求 Origin 检查。
 
-以后用 Apifox 检查写请求时，仍然要手动传入允许列表中的 Origin。修改后在 `server` 中运行 `npm test`，确认第 18A 章的登录和文章测试仍通过。
+以后用 Apifox 检查写请求时，仍然要手动传入允许列表中的 Origin。已按第 18A 章接入 Vitest 时，在独立测试库上运行 `npm test`，确认原有登录和文章测试仍通过。若当前脚本还是 npm 默认占位，先用下文的浏览器检查验证登录，测试按第 18A 章补齐。
 
 <details>
 <summary>已完成 20A 部署：以后更新线上配置时看这里</summary>
@@ -580,7 +580,7 @@ AuthGuard 解决的是页面进入时的状态：
 └── 网络或服务错误 -> 显示错误
 ```
 
-它不能代替 Express 的 `requireAuth`。真正的数据接口仍由后端保护。
+受保护的数据接口还会由 Express 的认证中间件独立验证 Session。
 
 ---
 
@@ -640,7 +640,9 @@ export default function AdminLayout({
 - 标签管理，链接到 `/admin/tags`。
 - 退出按钮，调用 `logout()` 后跳转 `/login`。
 
-不需要先做多级菜单、工作区切换和复杂 Dashboard。
+先让文章、标签两个 `page.tsx` 各返回对应的页面标题，确认导航能打开它们。列表和表单随后加在这两个页面上。
+
+**现在验证一次刷新。** 在 3002 的登录页打开 Network，用有效账号登录，确认 `POST /api/auth/login` 返回 200 并设置 Cookie。进入文章页后手动刷新，`AuthGuard` 会重新请求 `GET /api/auth/me`。它携带 Cookie 并返回管理员，页面就会再次显示“文章管理”。点击退出后直接打开同一地址，应看到 `/me` 返回 401 并跳回登录页。遇到不同结果时，按[第 22 章的登录实例](./22-开始实践后怎样排错.md)定位。
 
 ---
 
@@ -685,16 +687,9 @@ toast.add({
 
 ## 11. 本章检查点
 
-按顺序检查：
+登录与刷新在第 9 节已验证。这里再检查两个后台是否能共用 API：3000 的 Ant Design 后台仍能登录；3002 的后台遇到服务断开时显示“无法验证登录状态”；使用 Apifox 从未列入配置的 Origin 发送写请求，服务端返回 `403 INVALID_ORIGIN`。
 
-1. `server`、`admin-web-antd` 和 `admin-web-shadcn` 能同时启动。
-2. 访问 3002 的登录页可以成功登录。
-3. Axios 请求中包含 Cookie，刷新后 `/api/auth/me` 仍返回管理员。
-4. 未登录访问 `/admin/articles` 会跳转到 `/login`。
-5. Express 停止时，页面显示“无法验证登录状态”，不是无限 loading。
-6. 3000 的 Ant Design 后台仍然可以正常登录和请求。
-7. 来自其他 Origin 的写请求仍然被后端拒绝。
-8. 在 `admin-web-shadcn` 中执行：
+在 `admin-web-shadcn` 中执行：
 
 ```bash
 npm run lint
@@ -706,16 +701,7 @@ npm run build
 
 ---
 
-## 本章不做什么
-
-- 不实现文章 Table。
-- 不引入 TanStack Table。
-- 不引入 TanStack Query。
-- 不引入 React Hook Form。
-- 不改变 Express 登录方案。
-- 本章两套后台各自实现 UI、共享 API contract；第 19 章再引入共同的正文编辑与渲染能力。
-
-下一章会读取真实文章列表，用 shadcn Table 和 TanStack Table 完成列、行操作、删除确认和服务端分页。
+下一章在文章页接入真实数据，依次完成分页、筛选和删除；写作表单在第 28 章接入已有编辑器。
 
 ## 官方参考
 

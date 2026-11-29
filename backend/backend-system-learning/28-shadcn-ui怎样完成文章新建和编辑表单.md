@@ -1,10 +1,8 @@
 # 28. shadcn/ui 怎样完成文章新建和编辑表单
 
-文章列表已经可用。本章按“创建草稿 → 选择状态与标签 → 编辑回填 → 显示字段错误”推进，始终使用同一个 `ArticleForm`。
+第 27 章已能列出文章。这次先完成一次连续写作：新建草稿，保存后打开它的编辑页，改一处正文，再保存并刷新。两次保存复用同一个 `ArticleForm`，浏览器发送的 `content` 始终是 Tiptap 文档对象。
 
-请求和跳转沿用已有能力。重点是 `useForm` 怎样管理值、`Controller` 怎样连接控件，以及 `handleSubmit` 怎样先校验再保存。
-
-**如果已完成第 19 章：** 下面的字符串正文是 CRUD 基础示例，不能原样请求已升级的 JSON 接口。实现每一步时，同时按[第 19 章第 6 节](./19-文章写作预览与内容排版.md#6-后续接入-shadcnui学习第二套后台时再做)调整正文：Schema 使用共享 `contentSchema`，默认值用 `emptyDocument()`，详情正文类型用 `ArticleContent`，Controller 接入 ArticleEditor，并按该节设置 `useForm` 的输入、输出类型。标题、标签、错误处理等学习内容照常进行；创建后进入编辑页，编辑保存后留页，沿用第 19 章的写作布局与操作规则。不需要回退数据库或再做一次迁移。
+开始前，按[第 19 章第 6 节](./19-文章写作预览与内容排版.md#6-后续接入-shadcnui学习第二套后台时再做)在第二套后台装好同一套编辑器依赖，同步 Ant Design 工程中已适配的 Simple Editor、正文辅助函数、扩展、上传回调和样式。若现有 API 还接收字符串，先完成第 19 章的正文接入，再开始本章。后文的路径都相对于 `admin-web-shadcn/`。
 
 ## 1. 先创建并保存一篇草稿
 
@@ -12,7 +10,7 @@
 
 ```bash
 npm install react-hook-form @hookform/resolvers zod
-npx shadcn@latest add textarea checkbox
+npx shadcn@latest add checkbox
 ```
 
 Field、Input、Button、Select、Toast 已由前面章节加入。下面先完成标题、slug、摘要、正文四个字段；状态暂时使用后端已有的默认草稿，标签在下一步接入。
@@ -23,6 +21,7 @@ Field、Input、Button、Select、Toast 已由前面章节加入。下面先完�
 
 ```ts
 import { z } from "zod";
+import { emptyContent, hasArticleText, hasImageUpload, type ArticleContent } from "./content/article-content";
 
 export const articleFormSchema = z.object({
   title: z
@@ -44,11 +43,10 @@ export const articleFormSchema = z.object({
     .string()
     .trim()
     .max(500, "摘要不能超过 500 个字符"),
-  content: z
-    .string()
-    .trim()
-    .min(1, "正文不能为空")
-    .max(100_000, "正文内容过长"),
+  content: z.custom<ArticleContent>(hasArticleText, { message: "正文不能为空" })
+    .refine((value) => !hasImageUpload(value), {
+      message: "请等待图片上传完成，或移除上传占位块",
+    }),
 });
 
 export type ArticleFormValues = z.infer<
@@ -59,11 +57,11 @@ export const emptyArticleFormValues: ArticleFormValues = {
   title: "",
   slug: "",
   summary: "",
-  content: "",
+  content: emptyContent(),
 };
 ```
 
-这是浏览器里的填写规则。字段名和限制继续对应已有 Express Schema，服务端校验照常执行。
+`emptyContent()` 来自已有工程的 `features/articles/content/article-content.ts`，生成带空段落的 `doc`，供编辑器首次显示。输入文字后才通过 `hasArticleText`。前端检查文字和上传状态，服务端还会逐个检查收到的节点、属性和大小。若沿用第 19 章示例里的 `features/articles/article-content.ts` 和 `emptyDocument()`，按实际路径导入，并用 `emptyDocument as emptyContent` 对齐这个名字。
 
 在 `features/articles/api.ts` 中增加 `ArticleFormValues` 类型导入和 `createArticle()`；保留第 27 章的请求函数及导入：
 
@@ -98,14 +96,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { SimpleEditor as ArticleEditor } from "@/components/tiptap-templates/simple/simple-editor";
 import { ApiError } from "@/lib/api";
 import { articleFormSchema, type ArticleFormValues } from "./article-form-schema";
 
 type ArticleFormProps = {
   initialValues: ArticleFormValues;
   submitLabel: string;
-  onSubmit: (values: ArticleFormValues) => Promise<void>;
+  onSubmit: (values: ArticleFormValues) => Promise<ArticleFormValues | void>;
 };
 
 export function ArticleForm({ initialValues, submitLabel, onSubmit }: ArticleFormProps) {
@@ -119,7 +117,8 @@ export function ArticleForm({ initialValues, submitLabel, onSubmit }: ArticleFor
   async function handleValidSubmit(values: ArticleFormValues) {
     form.clearErrors("root");
     try {
-      await onSubmit(values);
+      const savedValues = await onSubmit(values);
+      if (savedValues) form.reset(savedValues);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         router.replace("/login");
@@ -131,42 +130,45 @@ export function ArticleForm({ initialValues, submitLabel, onSubmit }: ArticleFor
     }
   }
 
+  function textField(name: "title" | "slug" | "summary", label: string) {
+    return (
+      <Controller name={name} control={form.control} render={({ field, fieldState }) => (
+        <Field data-invalid={fieldState.invalid}>
+          <FieldLabel htmlFor={name}>{label}</FieldLabel>
+          <Input {...field} id={name} aria-invalid={fieldState.invalid} />
+          {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+        </Field>
+      )} />
+    );
+  }
+
   return (
     <form onSubmit={form.handleSubmit(handleValidSubmit)} className="space-y-6">
       {form.formState.errors.root?.server && (
         <p role="alert">{form.formState.errors.root.server.message}</p>
       )}
-      <FieldGroup>
-        {([
-          { name: "title", label: "标题" },
-          { name: "slug", label: "slug" },
-          { name: "summary", label: "摘要" },
-        ] as const).map(({ name, label }) => (
+      <fieldset disabled={form.formState.isSubmitting}
+        className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <FieldGroup>
+          {textField("title", "标题")}
           <Controller
-            key={name}
-            name={name}
+            name="content"
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor={field.name}>{label}</FieldLabel>
-                <Input {...field} id={field.name} aria-invalid={fieldState.invalid} />
+                <FieldLabel>正文</FieldLabel>
+                <ArticleEditor value={field.value} onChange={field.onChange}
+                  onBlur={field.onBlur} disabled={form.formState.isSubmitting} />
                 {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
               </Field>
             )}
           />
-        ))}
-        <Controller
-          name="content"
-          control={form.control}
-          render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor={field.name}>正文</FieldLabel>
-              <Textarea {...field} id={field.name} aria-invalid={fieldState.invalid} className="min-h-80" />
-              {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-            </Field>
-          )}
-        />
-      </FieldGroup>
+        </FieldGroup>
+        <FieldGroup>
+          {textField("slug", "slug")}
+          {textField("summary", "摘要")}
+        </FieldGroup>
+      </fieldset>
       <Button type="submit" disabled={form.formState.isSubmitting}>
         {form.formState.isSubmitting ? "保存中…" : submitLabel}
       </Button>
@@ -175,13 +177,168 @@ export function ArticleForm({ initialValues, submitLabel, onSubmit }: ArticleFor
 }
 ```
 
-三个 Input 使用相同结构，所以按字段名生成；`as const` 保留这些具体字段名，让 Controller 能匹配 Schema。正文仍独立使用 Textarea。
+左栏写标题与正文，右栏填写设置。`textField` 复用三个文本输入的标签和错误显示。正文要用独立的 `Controller`，因为编辑器交出的是 JSON 对象。
 
-沿一次输入理解新机制：`field.value` 是当前值，`field.onChange` 把输入交回 React Hook Form；提交时 `handleSubmit` 先通过 `zodResolver` 校验，成功才调用 `handleValidSubmit(values)`。失败先显示到字段，不会请求 API。
+例如把一个词加粗，编辑器调用 `onChange(editor.getJSON())`，`field.onChange` 将含 `bold` 标记的对象写入 `content`。点击保存才由 `handleSubmit` 调用前端校验，通过后 Axios 把完整表单对象交给 Express。
 
-表单等待父页面的 `onSubmit`。请求失败留在本页并保留输入；`isSubmitting` 管理等待期间的按钮状态。后端字段错误在第 4 节细化，目前先显示整表错误。
+表单等待父页面的 `onSubmit`。请求失败留在本页并保留输入；`isSubmitting` 管理等待期间的按钮状态。后端字段错误在第 3 节细化，目前先显示整表错误。
 
-### 1.3 从新建页保存到列表
+### 1.3 先接好编辑页，接住新建后返回的 id
+
+在 `features/articles/types.ts` 增加详情类型。它保留列表已有的 `articleTags` 结构，再补完整正文和摘要：
+
+```ts
+import type { ArticleContent } from "./content/article-content";
+
+export type ArticleDetail = ArticleListItem & {
+  summary: string | null;
+  content: ArticleContent;
+  updatedAt: string;
+};
+```
+
+在 `api.ts` 增加 `ArticleDetail` 类型导入，追加两个函数，已有 `getTags()`、`createArticle()` 保留：
+
+```ts
+export function getArticle(articleId: number) {
+  return apiRequest<ArticleDetail>(`/api/articles/${articleId}`);
+}
+
+export function updateArticle(articleId: number, values: ArticleFormValues) {
+  return apiRequest<ArticleDetail>(`/api/articles/${articleId}`, {
+    method: "PATCH",
+    data: { ...values, summary: values.summary.trim() || null },
+  });
+}
+```
+
+创建时空摘要省略，编辑时清空摘要提交 `null`，沿用后端已有语义。
+
+把 API 返回的数据转换成表单初始值。在 `features/articles/article-form-schema.ts` 增加：
+
+```ts
+import type { ArticleDetail } from "./types";
+
+export function toFormValues(article: ArticleDetail): ArticleFormValues {
+  return {
+    title: article.title,
+    slug: article.slug,
+    summary: article.summary ?? "",
+    content: article.content,
+  };
+}
+```
+
+新建 `app/(admin)/admin/articles/[id]/edit/page.tsx`：
+
+```tsx
+"use client";
+
+import { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
+import { toast } from "@/components/ui/toast";
+import { ArticleForm } from "@/features/articles/article-form";
+import { toFormValues, type ArticleFormValues } from "@/features/articles/article-form-schema";
+import {
+  getArticle,
+  updateArticle,
+} from "@/features/articles/api";
+import type {
+  ArticleDetail,
+} from "@/features/articles/types";
+import { ApiError } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+
+export default function EditArticlePage() {
+  const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const articleId = Number(params.id);
+  const [article, setArticle] = useState<ArticleDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [loadVersion, setLoadVersion] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
+    if (!Number.isInteger(articleId) || articleId <= 0) {
+      setLoadError("文章 id 不合法");
+      setLoading(false);
+      return;
+    }
+
+    getArticle(articleId)
+      .then((nextArticle) => {
+        if (!active) return;
+        setArticle(nextArticle);
+      })
+      .catch((error) => {
+        if (!active) return;
+        if (error instanceof ApiError && error.status === 401) {
+          router.replace("/login");
+          return;
+        }
+
+        if (error instanceof ApiError && error.status === 404) {
+          setLoadError("文章不存在");
+          return;
+        }
+
+        setLoadError("文章加载失败");
+      })
+      .finally(() => { if (active) setLoading(false); });
+
+    return () => { active = false; };
+  }, [articleId, loadVersion, router]);
+
+  async function handleSubmit(values: ArticleFormValues) {
+    const saved = await updateArticle(articleId, values);
+    setArticle(saved);
+    toast.add({
+      type: "success",
+      title: "文章保存成功",
+    });
+    return toFormValues(saved);
+  }
+
+  if (loading || (!loadError && article && article.id !== articleId)) {
+    return <p>正在加载文章…</p>;
+  }
+  if (loadError || !article) {
+    return (
+      <div role="alert">
+        <p>{loadError || "文章不存在"}</p>
+        <Button onClick={() => setLoadVersion((current) => current + 1)}>重试</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <h1 className="text-2xl font-semibold">编辑文章</h1>
+      <ArticleForm
+        key={articleId}
+        initialValues={toFormValues(article)}
+        submitLabel="保存修改"
+        onSubmit={handleSubmit}
+      />
+    </div>
+  );
+}
+```
+
+详情返回后才挂载表单，`defaultValues` 在第一次渲染时就能读到文章。编辑成功后，页面把服务器确认过的值交回 `ArticleForm`，它调用 `reset(savedValues)`，让下次修改从刚保存的版本开始计算。失败走 `catch`，当前输入仍在。
+
+在第 27 章的操作列中，用 `<div className="flex gap-2">` 包住编辑和删除按钮。导入 `Link` 和 `Button`，在原删除按钮旁增加：
+
+```tsx
+<Button variant="outline" render={<Link href={`/admin/articles/${row.original.id}/edit`} />}>
+  编辑
+</Button>
+```
+
+### 1.4 新建成功后，用返回的 id 进入编辑页
 
 新建 `app/(admin)/admin/articles/new/page.tsx`：
 
@@ -198,9 +355,9 @@ export default function NewArticlePage() {
   const router = useRouter();
 
   async function handleSubmit(values: ArticleFormValues) {
-    await createArticle(values);
+    const article = await createArticle(values);
     toast.add({ type: "success", title: "文章创建成功" });
-    router.push("/admin/articles");
+    router.replace(`/admin/articles/${article.id}/edit`);
   }
 
   return (
@@ -212,9 +369,9 @@ export default function NewArticlePage() {
 }
 ```
 
-在列表页导入 Next.js `Link`，在标题旁加入 `<Button render={<Link href="/admin/articles/new" />}>新建文章</Button>`。
+在列表页导入 `Link`，用 `<Button render={<Link href="/admin/articles/new" />}>新建文章</Button>` 打开新建页。
 
-**验证：** 空标题不发请求；填好内容后返回列表并看到新草稿；重复 slug 会保留输入并显示后端错误。第一次保存链路到这里已经完成。
+**验证**　在标题、slug 和正文填入内容，给一个词加粗。保存时查看 Network，`POST /api/articles` 的 `content.type` 是 `doc`；响应为 201 后地址变成带真实 id 的编辑页。改一处文字再保存，应看到 PATCH 返回 200、页面仍在同一个地址。刷新后检查文字和加粗格式。空标题或空正文应在浏览器拦住。
 
 ## 2. 接入状态和标签
 
@@ -224,10 +381,10 @@ export default function NewArticlePage() {
 
 ```ts
 status: z.enum(["draft", "published"]),
-tagIds: z.array(z.number().int().positive()),
+tagIds: z.array(z.number().int().positive()).max(20, "最多选择 20 个标签"),
 ```
 
-在 `emptyArticleFormValues` 中增加 `status: "draft"`、`tagIds: []`。类型由 Schema 推导，请求函数的 `...input` 会把这两个新字段一并提交。
+在 `emptyArticleFormValues` 中增加 `status: "draft"`、`tagIds: []`。同时在 `toFormValues()` 的返回对象中加入 `status: article.status` 和 `tagIds: article.articleTags.map(({ tag }) => tag.id)`。类型由 Schema 推导，请求函数的 `...input` 会把这两个新字段一并提交。
 
 ### 2.2 新建页先取得标签选项
 
@@ -272,9 +429,21 @@ if (loadError) return (
 
 给表单调用增加 `tags={tags}`。同时在 `ArticleFormProps` 增加 `tags: TagSummary[]`，组件参数中解构 `tags`；`TagSummary` 从已有 `./types` 导入。
 
+编辑页也传 `tags={tags}`：导入 `getTags` 和 `TagSummary`，增加 `const [tags, setTags] = useState<TagSummary[]>([])`，将原来 Effect 中的 `getArticle(articleId).then(...)` 换成下面这段，接上已有的 `catch` 和 `finally`。两项都取到后才显示表单。
+
+```tsx
+Promise.all([getArticle(articleId), getTags()])
+  .then(([nextArticle, nextTags]) => {
+    if (!active) return;
+    setArticle(nextArticle);
+    setTags(nextTags);
+  })
+```
+
+
 ### 2.3 将 Select 和 Checkbox 连接到表单
 
-在表单文件导入 `@/components/ui/select` 中的 `Select`、`SelectContent`、`SelectItem`、`SelectTrigger`、`SelectValue`。在已有 FieldGroup 中加入状态控件：
+在表单文件导入 `@/components/ui/select` 中的 `Select`、`SelectContent`、`SelectItem`、`SelectTrigger`、`SelectValue`。在右栏 slug、摘要所在的 FieldGroup 中加入状态控件：
 
 ```tsx
 <Controller
@@ -365,175 +534,9 @@ if (loadError) return (
 
 勾选时把数字 id 加入数组，取消时移除。`tags` 是全部可选项，`tagIds` 是本次提交的选择；保存后的关联仍由后端维护。
 
-**验证：** 新建草稿和已发布文章各一篇；选择两个标签，列表正确显示名称；不选标签也能保存。本章正文继续作为字符串编辑；完成第 29 章后，在[第 19 章](./19-文章写作预览与内容排版.md)统一改为富文本 JSON，并接入共享编辑器、预览和正文排版。
+**验证：** 新建草稿和已发布文章各一篇；选择两个标签，列表正确显示名称；不选标签也能保存。重新打开已有文章，已选标签正确回填；清空标签和摘要后保存、刷新，确认两处都已清空。
 
-## 3. 编辑时先加载详情，再挂载同一张表单
-
-### 3.1 取得详情并提交修改
-
-在 `features/articles/types.ts` 增加详情类型。它保留列表已有的 `articleTags` 结构，再补完整正文和摘要：
-
-```ts
-export type ArticleDetail = ArticleListItem & {
-  summary: string | null;
-  content: string;
-  updatedAt: string;
-};
-```
-
-在 `api.ts` 增加 `ArticleDetail` 类型导入，追加两个函数，已有 `getTags()`、`createArticle()` 保留：
-
-```ts
-export function getArticle(articleId: number) {
-  return apiRequest<ArticleDetail>(`/api/articles/${articleId}`);
-}
-
-export function updateArticle(articleId: number, values: ArticleFormValues) {
-  return apiRequest<ArticleDetail>(`/api/articles/${articleId}`, {
-    method: "PATCH",
-    data: { ...values, summary: values.summary.trim() || null },
-  });
-}
-```
-
-创建时空摘要省略，编辑时清空摘要提交 `null`，沿用后端已有语义。
-
-### 3.2 将详情转换为 initialValues
-
-新建 `app/(admin)/admin/articles/[id]/edit/page.tsx`：
-
-```tsx
-"use client";
-
-import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { toast } from "@/components/ui/toast";
-import { ArticleForm } from "@/features/articles/article-form";
-import type { ArticleFormValues } from "@/features/articles/article-form-schema";
-import {
-  getArticle,
-  getTags,
-  updateArticle,
-} from "@/features/articles/api";
-import type {
-  ArticleDetail,
-  TagSummary,
-} from "@/features/articles/types";
-import { ApiError } from "@/lib/api";
-import { Button } from "@/components/ui/button";
-
-export default function EditArticlePage() {
-  const params = useParams<{ id: string }>();
-  const router = useRouter();
-  const articleId = Number(params.id);
-  const [article, setArticle] = useState<ArticleDetail | null>(null);
-  const [tags, setTags] = useState<TagSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [loadVersion, setLoadVersion] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setLoadError("");
-    if (!Number.isInteger(articleId) || articleId <= 0) {
-      setLoadError("文章 id 不合法");
-      setLoading(false);
-      return;
-    }
-
-    Promise.all([
-      getArticle(articleId),
-      getTags(),
-    ])
-      .then(([nextArticle, nextTags]) => {
-        if (!active) return;
-        setArticle(nextArticle);
-        setTags(nextTags);
-      })
-      .catch((error) => {
-        if (!active) return;
-        if (error instanceof ApiError && error.status === 401) {
-          router.replace("/login");
-          return;
-        }
-
-        if (error instanceof ApiError && error.status === 404) {
-          setLoadError("文章不存在");
-          return;
-        }
-
-        setLoadError("文章加载失败");
-      })
-      .finally(() => { if (active) setLoading(false); });
-
-    return () => { active = false; };
-  }, [articleId, loadVersion, router]);
-
-  const initialValues = useMemo<ArticleFormValues | null>(
-    () =>
-      article
-        ? {
-            title: article.title,
-            slug: article.slug,
-            summary: article.summary ?? "",
-            content: article.content,
-            status: article.status,
-            tagIds: article.articleTags.map(({ tag }) => tag.id),
-          }
-        : null,
-    [article],
-  );
-
-  async function handleSubmit(values: ArticleFormValues) {
-    await updateArticle(articleId, values);
-    toast.add({
-      type: "success",
-      title: "文章保存成功",
-    });
-    router.push("/admin/articles");
-  }
-
-  if (loading) return <p>正在加载文章…</p>;
-  if (loadError || !initialValues) {
-    return (
-      <div role="alert">
-        <p>{loadError || "文章不存在"}</p>
-        <Button onClick={() => setLoadVersion((current) => current + 1)}>重试</Button>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">编辑文章</h1>
-      <ArticleForm
-        key={articleId}
-        initialValues={initialValues}
-        tags={tags}
-        submitLabel="保存修改"
-        onSubmit={handleSubmit}
-      />
-    </div>
-  );
-}
-```
-
-这里等待文章与标签都加载完成，才挂载 `ArticleForm`。`initialValues` 在表单首次创建时已经是真实数据，因此使用 `defaultValues` 即可，不需要为这次加载再加 `reset()` Effect。`key={articleId}` 让同一路由切换文章时也有明确的表单身份；第 28A 章再解释哪些场景需要 `reset()`。
-
-回填时把 `summary: null` 转成空字符串，把 `articleTags[].tag.id` 转成 `tagIds`；请求响应的形状和第 16A 章一致。
-
-在第 27 章的操作列中，用 `<div className="flex gap-2">` 包住编辑和删除按钮。导入 `Link` 和 `Button`，在原删除按钮旁增加：
-
-```tsx
-<Button variant="outline" render={<Link href={`/admin/articles/${row.original.id}/edit`} />}>
-  编辑
-</Button>
-```
-
-**验证：** 打开带标签的文章，字段与已选标签正确；修改正文、清空摘要和标签后保存，再次打开确认结果；不存在的 id 显示明确提示。
-
-## 4. 把后端错误显示到对应位置
+## 3. 把后端错误显示到对应位置
 
 正常保存与编辑已经可用，现在细化 `ArticleForm` 中的提交失败处理。Axios 拦截器已经把响应转换成 `ApiError`，不再重新解析 HTTP。
 
@@ -581,9 +584,36 @@ if (!hasFieldError) {
 
 **验证：** 重复 slug 显示在 slug 旁；后端返回带 `details` 的 422 时，对应字段显示错误；断开后端再保存，正文仍保留；会话失效时跳转登录。失败时不调用 `reset()`。
 
-## 5. 完成页面反馈与回看
+## 4. 用尚未保存的内容预览文章
 
-将新建、编辑页的加载文字完善为 Skeleton，将错误区和整表错误改为 Alert，保留重试；这些视觉组合沿用第 27 章，不另写一套状态逻辑。
+把第一套后台的 `features/articles/article-page.tsx`、它使用的正文渲染组件和正文 CSS 同步到第二套。预览要显示刚输入的内容，可以在点击“预览”时从表单读取一次快照。在 `ArticleForm` 导入 React 的 `useState` 和已有的 `ArticlePage`，增加状态：
+
+```tsx
+const [preview, setPreview] = useState<ArticleFormValues | null>(null);
+```
+
+在编辑页把 `article.publishedAt` 作为可选属性 `publishedAt?: string | null` 传给表单，新建页可省略。给表单组件解构这个属性，在保存按钮旁加入下列内容。编辑器在预览期间保持挂载，回到编辑时可以继续撤销上一次输入。
+
+```tsx
+<Button type="button" onClick={() => setPreview(form.getValues())}>
+  预览
+</Button>
+{preview && (
+  <section aria-label="文章预览">
+    <Button type="button" onClick={() => setPreview(null)}>关闭预览</Button>
+    <ArticlePage
+      title={preview.title}
+      summary={preview.summary}
+      status={preview.status}
+      publishedAt={publishedAt}
+      tagNames={tags.filter((tag) => preview.tagIds.includes(tag.id)).map((tag) => tag.name)}
+      content={preview.content}
+    />
+  </section>
+)}
+```
+
+**验证**　给一段未保存的文字加粗，打开预览。应能看到加粗效果，Network 中没有新的文章保存请求。关闭预览，编辑器保留同一处修改。再对照[第 19 章第 6 节](./19-文章写作预览与内容排版.md#6-后续接入-shadcnui学习第二套后台时再做)检查与第一套后台相同的上传、写作布局和返回列表体验。
 
 完整操作一次“新建 → 选择标签 → 编辑 → 清空摘要 → 发布 → 返回列表”，再执行：
 

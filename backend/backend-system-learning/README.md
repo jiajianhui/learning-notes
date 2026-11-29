@@ -222,7 +222,7 @@ TypeScript 类型和运行时校验
 
 Ant Design 和 shadcn/ui 是 Mini CMS 中两个并列的前端项目，两套都要掌握。实现顺序先 Ant Design、再 shadcn/ui，是为了先稳定 API contract，再把注意力集中到第二套 UI 组合方式，不代表项目有主次。
 
-这一部分可以放在 Ant Design 写作能力与首次上线完成后。若已按第 19 章将正文升级为 JSON，第 28 章实现表单时直接配合第 19 章第 6 节接入正文编辑器，不再使用字符串正文请求现有 API。
+这一部分可以放在 Ant Design 写作能力与首次上线完成后。第 26、27 章先接登录和列表；开始第 28 章前确认第 19 章的 JSON 正文已能保存。第 28 章从创建第一篇草稿起复用这个编辑器和 API。
 
 请求工具也按同一条渐进路线练习：第 13 章认识原生 `fetch`，Ant Design 项目用它完成 CRUD；shadcn/ui 项目再用 Axios 请求同一套 API。这个组合只服务于学习，不代表 Ant Design 必须用 `fetch`，或 shadcn/ui 必须用 Axios。
 

@@ -159,11 +159,9 @@ ColumnDef 中的 cell
 当前页码同时影响 API 请求和表格按钮，因此由文章页面拥有：
 
 ```text
-页面 query.page
--> 发送给 Express
--> Express 返回当前页
--> 转成 TanStack pagination.pageIndex
--> 交给 table 实例
+翻到第二页 → handlePaginationChange 算出 pageIndex = 1 → 页面更新 query.page = 2
+├─ 请求端：Effect 用 page=2 请求 Express → 返回第二页文章 → result.items 交给表格
+└─ 显示端：pageIndex = query.page - 1 → table 实例取到 1，表示第二页
 ```
 
 注意两边起点不同：

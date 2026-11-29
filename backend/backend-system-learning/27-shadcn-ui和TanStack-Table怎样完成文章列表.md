@@ -376,11 +376,11 @@ export function getTags() {
 
 ## 4. 删除成功后重新获取列表
 
-在 `features/articles/api.ts` 增加 `apiRequestNoContent` 导入和删除函数。这里不使用删除响应的数据：
+在 `features/articles/api.ts` 复用已导入的 `apiRequest`。本项目删除文章成功返回 200 和 `{ data: article }`，页面等待成功后重新请求当前列表。
 
 ```ts
 export function deleteArticle(articleId: number) {
-  return apiRequestNoContent(`/api/articles/${articleId}`, { method: "DELETE" });
+  return apiRequest<{ id: number }>(`/api/articles/${articleId}`, { method: "DELETE" });
 }
 ```
 

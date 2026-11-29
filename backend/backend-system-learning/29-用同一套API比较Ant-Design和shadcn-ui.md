@@ -2,7 +2,7 @@
 
 ## 这一章要完成什么
 
-前面已经按顺序完成两个并列项目：
+进入本章时，第一套后台已能管理文章和标签，第二套后台已能管理文章。最后一个独立练习，是让第二套后台也能管理标签。两边各自使用的请求工具如下。
 
 ```text
 Ant Design + ProComponents 管理后台
@@ -53,7 +53,7 @@ mini-cms/
 - 查看标签列表。
 - 新建标签。
 - 编辑标签名称和 slug。
-- 删除未被文章使用的标签。
+- 删除标签，并核对已经使用它的文章。
 - 正确处理重复 slug。
 - 删除前要求确认。
 - 操作成功后刷新列表或更新本地数据。
@@ -125,8 +125,8 @@ Express Zod
 |---|---|
 | 401 | 回到登录页 |
 | 422 | 显示到对应字段 |
-| 409 | 显示 slug 冲突 |
-| 标签仍被文章使用 | 说明为什么不能删除 |
+| 409 `TAG_SLUG_CONFLICT` | 在 slug 字段显示重复提示 |
+| 404 `TAG_NOT_FOUND` | 提示标签已不存在，刷新列表 |
 | 网络或 500 | 保留页面内容并显示整体错误 |
 
 错误 code 以 `server` 的真实响应为准。两个后台不能为同一个失败创造不同 contract。
@@ -141,8 +141,8 @@ Express Zod
 管理员登录
 -> 新建标签
 -> 新建一篇草稿并选择标签
--> 编辑标题和正文
--> 发布文章
+-> 编辑标题、给一段文字加粗，预览未保存的修改
+-> 保存后留在编辑页，再发布文章
 -> 在列表中筛选到它
 -> 撤回或删除
 -> 退出登录
@@ -156,11 +156,13 @@ Express Zod
 在 shadcn/ui 后台创建的数据
 -> Ant Design 后台能看到
 
-在 Ant Design 后台修改的数据
--> shadcn/ui 后台刷新后能看到
+在 Ant Design 后台修改同一段正文并保存
+-> shadcn/ui 后台刷新后能看到修改，原有格式仍能在预览中显示
 ```
 
-如果两边数据不一致，先检查是否真的请求了同一个 `NEXT_PUBLIC_API_BASE_URL` 和同一个数据库，不要先怀疑 UI 组件。
+给练习用的草稿加一个测试标签。在 shadcn/ui 后台确认删除该标签，然后刷新 Ant Design 后台：标签列表里应少一项，原文章仍能打开，已选标签里也少了这一项。数据库通过 `onDelete: Cascade` 清理中间表的关系行。参见[第 15 章的删除关系练习](./15-数据关系JOIN和事务.md#7-删除文章和删除标签分别发生什么)。
+
+如果两边数据不一致，先检查它们请求的 API 地址，再核对 API 连接的数据库。
 
 ---
 
@@ -211,7 +213,7 @@ Express Zod
 
 不要先写“哪个更先进”。先记录代码，再形成结论。
 
-比较基础 Table 与 ProTable 的代码量时，从 Git 回看第 16C 章改造前的版本，区分哪些逻辑由普通 Ant Design 提供、哪些由 ProComponents 接管。
+先打开 `admin-web-antd/app/admin/articles/_components/article-table.tsx` 看 import。若仍从 `antd` 导入 `Table`，在比较表中记录当前普通 Table 的实现；完成第 16C 章后，再用改造前后的 Git 版本比较哪些逻辑由 ProTable 接管。
 
 ---
 
@@ -223,7 +225,7 @@ Express Zod
 
 ```text
 安装 Ant Design 和 ProComponents
--> 使用 ProTable、DrawerForm 组织列表和表单，按需使用 ProLayout
+-> 完成第 16C 章改造后，文章列表使用 ProTable；第 19 章把文章写作移到独立表单页
 -> 主要通过 props 和主题配置调整
 ```
 
@@ -290,9 +292,8 @@ admin-web-shadcn   http://localhost:3002
 分别在三个工程运行已有检查：
 
 ```bash
-# server
-npm run build
-npm test
+# server（类型检查）
+npx tsc --noEmit
 
 # admin-web-antd
 npm run lint
@@ -303,7 +304,7 @@ npm run lint
 npm run build
 ```
 
-`server` 的测试在第 18A 章已经建立。第 26 章修改过来源配置，本轮必须确认测试环境也使用 `ADMIN_WEB_ORIGINS`，使原有测试继续通过。
+后端再单独验收接口测试。查看 `server/package.json` 的 `scripts.test`。如果仍是 npm 默认的占位命令，先按[第 18A 章](./18A-接口测试实操-用Vitest和Supertest验证API.md)接入 Vitest、Supertest 和独立测试库。接好后按该章启动并迁移测试库，确认测试环境使用第 26 章的 `ADMIN_WEB_ORIGINS`，再在 `server/` 执行 `npm test`。测试实际运行并通过，才完成这一项。
 
 再检查：
 
@@ -343,7 +344,7 @@ npm run build
 - `fetch` 和 Axios 是本轮分别练习的请求工具，不是两个 UI 方案的固定依赖。
 - 不为了维持两套页面而复制后端和数据库。
 
-若此前已完成第 19 章并上线 Ant Design，本章收尾时按[第 19 章第 6 节](./19-文章写作预览与内容排版.md#6-后续接入-shadcnui学习第二套后台时再做)检查跨后台编辑和预览一致性即可，不重复正文迁移。若尚未完成写作与公开阅读，再按[第 19 章](./19-文章写作预览与内容排版.md)、[第 20 章](./20-从开发环境到线上运行.md)、[20A](./20A-用宝塔和Docker-Compose部署MiniCMS.md)补齐内容能力和部署。
+完成跨后台编辑后，按[第 19 章第 6 节](./19-文章写作预览与内容排版.md#6-后续接入-shadcnui学习第二套后台时再做)核对两边的预览与排版。若要把第二套后台也上线，部署差异集中在[第 26 章第 5 节](./26-用shadcn-ui建立管理后台骨架.md#5-让-express-准确允许两个后台来源)。
 
 ## 回看导航
 

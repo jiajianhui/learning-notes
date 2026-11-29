@@ -57,16 +57,18 @@ zodResolver(articleFormSchema)
 
 ---
 
-## 3. `Controller` 连接非原生状态
+## 3. `Controller` 怎样接住编辑器的 JSON
 
 ```tsx
 <Controller
-  name="status"
+  name="content"
   control={form.control}
-  render={({ field, fieldState }) => (
-    <Select
+  render={({ field }) => (
+    <ArticleEditor
       value={field.value}
-      onValueChange={field.onChange}
+      onChange={field.onChange}
+      onBlur={field.onBlur}
+      disabled={form.formState.isSubmitting}
     />
   )}
 />
@@ -75,13 +77,13 @@ zodResolver(articleFormSchema)
 `Controller` 根据 `name` 找到一个字段，再把当前值和修改函数交给 UI 控件。
 
 ```text
-Select 发生变化
--> field.onChange(newValue)
--> React Hook Form 更新 status
--> 下一次渲染得到新的 field.value
+把一个词加粗 → 编辑器交出带 bold 标记的 doc 对象
+→ field.onChange(doc) → React Hook Form 更新 content
+├─ 点击预览：form.getValues() 读到这份正文
+└─ 点击保存：通过校验后，Axios 把这份 JSON 发给 Express
 ```
 
-`fieldState.error` 则来自前端 Zod 或 `form.setError()`。
+要显示控件的错误，还可以从 `render` 参数里取 `fieldState.error`，交给第 28 章的 `FieldError`。
 
 ---
 
@@ -125,7 +127,7 @@ slug 含空格
 ```text
 request.body
 -> 后端 Schema.parse()
--> 只有合法数据进入 service 或 repository
+-> 路由把解析通过的 input 交给 repository
 ```
 
 两次校验的关系是：
@@ -151,12 +153,10 @@ form.formState.errors.title
 
 ### 后端字段错误
 
-Express 返回 422 和 `details`，页面使用：
+Express 会把校验失败的位置放进 422 响应的 `error.details`。例如某个正文节点的属性不合法，`detail.field` 可能以 `content.` 开头。第 28 章取第一个字段名，把这条消息放回编辑器旁边。对应的调用是：
 
 ```ts
-form.setError("title", {
-  message: "标题不能为空",
-});
+form.setError("content", { message: detail.message });
 ```
 
 ### 整张表单错误
@@ -173,7 +173,7 @@ form.setError("root.server", {
 
 ---
 
-## 7. 当前编辑页为什么不需要 reset
+## 7. 首次回填和保存后回填有什么区别
 
 第 28 章先显示加载状态，文章详情与标签都返回后才挂载 `ArticleForm`。因此要区分页面与表单的首次渲染：
 
@@ -185,7 +185,7 @@ useForm 的 defaultValues → 直接读取真实文章
 
 当前实现没有先挂载一个空表单，不需要为了异步请求再调用 `reset()`。切换文章时，页面的加载分支和 `key={articleId}` 会让新文章使用新的表单实例。
 
-如果以后保留同一个已挂载表单，再把另一篇文章传给它，`defaultValues` 不会因为属性变化自动重新初始化。那时才需要显式调用 `form.reset(nextValues)`，同时确认是否允许覆盖尚未保存的输入。
+编辑保存后，当前表单仍在屏幕上，传入新的 `defaultValues` 不会让它重新初始化。第 28 章用 `toFormValues(saved)` 把 PATCH 响应转回表单值，再调用 `form.reset(savedValues)`。例如保存时清空了摘要，API 返回 `null`，回填时恢复为空输入框，并以这次保存的结果作为新的修改起点。
 
 `reset()` 会一起更新当前值和表单的初始状态；只想修改某个字段时，才考虑 `setValue()`。
 
@@ -203,8 +203,8 @@ useForm 的 defaultValues → 直接读取真实文章
 -> setError 显示问题
 -> 用户修改后再次提交
 
-提交成功
--> 跳转列表或用服务器返回值更新表单
+新建成功 → 拿到 id，进入该文章的编辑页
+编辑成功 → 留在当前页，用服务器确认的值更新表单
 ```
 
 `form.formState.isSubmitting` 只负责提交期间禁用按钮，不代表服务器已经保存成功。
@@ -227,5 +227,5 @@ useForm 的 defaultValues → 直接读取真实文章
 -> React Hook Form 保存字段
 -> 前端 Zod 校验
 -> Express 再校验
--> 成功跳转，失败 setError
+-> 新建后进入编辑页，编辑保存后留页；失败用 setError 显示原因
 ```

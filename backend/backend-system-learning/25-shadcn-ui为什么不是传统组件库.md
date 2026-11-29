@@ -1,8 +1,8 @@
 # 25. shadcn/ui 为什么不是传统组件库
 
-你已经用 Ant Design 和 ProComponents 完成一套后台。接下来用同一套 Express API 做 `admin-web-shadcn`，主要学习变化在于：组件源码进入自己的项目，表格和表单的行为由你组合。
+已有的 Ant Design 后台可以作为对照。接下来用同一套 Express API 做 `admin-web-shadcn`：组件源码进入自己的项目，表格和表单的行为由你组合。对比时以现有代码为准；第 16C 章改造后才涉及 ProComponents。
 
-本系列可以在 Ant Design 写作能力与首次上线完成后学习。若已完成第 19 章，后端正文已是 JSON；第 28 章实现文章表单时配合第 19 章第 6 节接入共享编辑器，不再把正文按字符串发送。
+本系列可以在 Ant Design 写作能力与首次上线完成后学习。第 26、27 章先跑通登录和列表。到第 28 章，沿用第 19 章已经跑通的富文本编辑器，把它的 JSON 值接到新的表单。
 
 ## 1. 从 Button 的导入位置看维护方式
 
@@ -55,7 +55,7 @@ TanStack Table 不自带最终视觉。当前项目仍由后端筛选和分页�
 **文章表单：**
 
 ```text
-Input、Select、Checkbox 接收输入
+Input 接收标题，ArticleEditor 交出正文 JSON，Select 和 Checkbox 接收状态与标签
 -> React Hook Form 保存字段状态
 -> 前端 Zod 校验
 -> Axios 提交给已有 Express API
