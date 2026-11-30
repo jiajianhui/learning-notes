@@ -144,21 +144,18 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 公开配置会送到浏览器，所以数据库密码等服务端秘密不能放到 `NEXT_PUBLIC_` 变量中。
 
-## 8. 做一次执行位置检查
+## 8. 为什么浏览器里有 window，Node.js 里却没有？
 
-先在任意终端执行：
+浏览器打开网页时，会给页面里的 JavaScript 提供一个叫 `window` 的对象。比如，页面代码可以用 `window.innerWidth` 读取当前网页可用的窗口宽度。Node.js 在终端里运行代码时没有网页窗口，默认也就没有 `window`。
 
-```bash
-node -p 'typeof window'
-node -p 'typeof process'
-node -p 'process.cwd()'
-```
+可以用同一句 JavaScript 验证这个差别。`typeof window` 的意思是“看看当前环境里的 `window` 是什么类型”。
 
-前两个结果应为 `undefined`、`object`。第三个显示启动命令时的工作目录，它不一定等于某个源码文件所在目录。这能解释相对路径读取文件时的常见困惑：`./data.json` 通常相对于当前工作目录解析；模块自身的位置则可通过 `import.meta.url` 等信息确定。
+| 在哪里试 | 输入什么 | 会看到什么 |
+|---|---|---|
+| 网页的开发者工具 → Console | `typeof window` | `"object"`，浏览器提供了这个对象 |
+| 终端 | `node -p 'typeof window'` | `undefined`，Node.js 默认没有这个名字。`-p` 让 Node.js 执行引号里的代码并打印结果 |
 
-再在浏览器开发者工具 Console 输入 `typeof window`，应得到 `object`。
-
-最后打开 MiniCMS，任选一次文章列表请求，在 Network 中确认请求的目标主机和端口。回答：这次是浏览器请求 Express，还是 Next.js 服务端请求 Express？证据是浏览器实际发出了什么 URL。
+这也解释了第 3 节提到的现象：同一句 `window.innerWidth` 放在页面的点击事件里，可以读到宽度；放在 Next.js 首屏预渲染时执行，服务端就会报 `window is not defined`。
 
 ## 9. 合上文档，讲给别人听
 
