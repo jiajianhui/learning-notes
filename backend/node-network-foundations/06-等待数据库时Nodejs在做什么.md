@@ -2,7 +2,7 @@
 
 你在 MiniCMS 打开文章列表。假设 PostgreSQL 要花两秒才能查到文章，这时另一个人访问同一个后端的健康检查接口，他也得等两秒吗？
 
-**如果是数据库在查文章，Node.js 可以先回复健康检查；如果是 Node.js 自己在连续计算两秒，健康检查就得等。** 两种情况下，你都觉得列表慢。区别要看这两秒里，另一个请求能不能得到回复。
+Node.js 把查询发给 PostgreSQL 后，等数据库查文章的这段时间里，它可以先回复健康检查。等文章查回来，假设 Node.js 要用一个 `for` 循环逐条处理结果，这时收到的健康检查请求就得等循环跑完。
 
 ## 1. 文章列表的哪一行要等数据库？
 
@@ -16,7 +16,22 @@ res.json({
 });
 ```
 
-顺着代码读：先检查页码等参数，再调用 `getArticles(query)` 查文章，最后用 `res.json` 把结果发给页面。读到 `await` 时，如果查询还没完成，**这一次列表请求**会暂时停在这里。它要用的文章还没查出来，当然不能先发给你。
+### 调用 getArticles 和 await 它，分别拿到什么？
+
+先把路由里的 `await getArticles(query)` 拆开看：
+
+```ts
+const pending = getArticles(query);   // 现在拿到一个 Promise
+const result = await pending;         // 查询成功后，拿到 { articles, total }
+```
+
+**`async` 写在函数定义上。** 项目里的定义是 `async function getArticles(...)`。调用这样的函数，一定会拿到一个 Promise。哪怕一个函数只写 `async function f() { return 3; }`，调用 `f()` 拿到的也是 Promise，`await f()` 的结果才是数字 `3`。
+
+**Promise 是调用方现在就能拿到的对象。** 在第一行，它代表已经发起的这次文章查询。查询可以还在进行，也可以已经成功或失败。普通函数也能返回 Promise，比如 `function load() { return fetch(url); }` 会直接把 `fetch` 返回的 Promise 交给调用方。
+
+**`await` 写在需要结果的地方。** 第二行等待的是第一行发起的那一次查询。成功时，`result.articles` 就是文章列表；失败时，错误会在 `await` 这一行抛出。回到上面的路由，只有拿到 `articles` 和 `total`，才能用 `res.json` 回复页面。
+
+以后看到 TypeScript 里的 `Promise<Article>`、`Promise<void>`，可以回看 [MiniCMS 14B 的 Promise 复习](../backend-system-learning/14B-管理后台里的TypeScript-Promise和React状态.md#2-promise-是以后才拿到的结果)。
 
 此时执行 SQL 的是 PostgreSQL。Node.js 记着收到结果后还要往下执行，但它现在可以去处理健康检查。像服务员把订单交给厨房，第一桌在等菜，他还有空招呼第二桌。下面让两桌请求真的跑一次。
 
@@ -120,7 +135,7 @@ const [articles, total] = await Promise.all([
 ]);
 ```
 
-`Promise.all` 让这两项查询可以一起推进，两项都成功后再把结果交给路由。至于数据库什么时候开始执行每一项，还要看有没有可用连接。这也解释了上一节为什么要关心连接池。
+`Promise.all` 让这两项查询可以一起推进，两项都成功后再把结果交给路由。查文章和查总数这两条查询各自何时开始、能不能同时执行，还要看当时有没有可用的数据库连接。这也解释了上一节为什么要关心连接池。
 
 ## 7. 如果数据库报错，浏览器会一直等吗？
 
