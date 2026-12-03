@@ -4,7 +4,7 @@
 
 先猜一猜：`dev` 是 Node.js 内置命令，还是这个项目自己起的名字？
 
-## 1. npm 先读任务说明
+## 1. 同样输入 npm run dev，前后端分别启动了什么？
 
 两个 `package.json` 的相关片段如下，省略了其他脚本：
 
@@ -31,22 +31,16 @@
 }
 ```
 
-`npm run dev` 的意思是：请 npm 执行当前包里名为 `dev` 的脚本。脚本的内容由项目决定，npm 不会因为目录叫“前端”就自动选择 Next.js。
+`npm run dev` 让 npm 读取当前项目的 `package.json`，执行 `scripts.dev` 里写的命令。
 
-可以把 `package.json` 想成工作室的任务表：
+- **在前端目录**，npm 运行 `next dev`。`next` 是 Next.js 提供的命令行工具（CLI），它读到自己的子命令 `dev`，就启动开发服务。你打开后台时，这个服务向浏览器提供页面和 JavaScript。
+- **在后端目录**，npm 运行 `tsx watch src/server.ts`。`tsx` 帮 Node.js 运行 TypeScript 入口文件 `src/server.ts`，文件里的 `app.listen(port)` 让 Express 开始接收请求。`watch` 表示源码修改后自动重新运行。
 
-```text
-任务名 dev → 要执行的命令 next dev
-任务名 build → 要执行的命令 next build
-```
+所以，`npm run dev` 中的 `dev` 是你在项目里起的脚本名；前端脚本 `next dev` 中的 `dev` 才是 Next.js 定义的启动方式。
 
-npm 按任务名找操作说明，然后准备环境并启动相应命令。两个工程有两张任务表，所以同名任务可以做不同的事。
+## 2. 只在项目里装了 Next.js，npm 为什么能找到 next？
 
-## 2. next 不是写在 Shell 里的特殊词
-
-Shell 要启动一个命令，首先需要找到可执行文件。`PATH` 是供它查找的一组目录，类似“去这些工具柜里依次找”。
-
-你安装 Next.js 后，这个包在自己的 `package.json` 中声明：
+Next.js 在自己的 `package.json` 里用 `bin` 声明命令入口：
 
 ```json
 {
@@ -56,118 +50,32 @@ Shell 要启动一个命令，首先需要找到可执行文件。`PATH` 是供�
 }
 ```
 
-这表示包提供一个名叫 `next` 的命令，入口是包里的 `dist/bin/next` 文件。npm 在本地安装依赖时，会在 `node_modules/.bin` 建立相应入口；在 macOS 上通常是符号链接。
+安装依赖时，npm 会在项目的 `node_modules/.bin` 目录里创建名为 `next` 的入口，指向上面声明的文件。
 
-运行 npm 脚本时，npm 把本地 `node_modules/.bin` 加进该脚本的 `PATH`。所以脚本可以直接写 `next dev`，不用写完整路径，也不用全局安装 Next.js。[npm 对 PATH 和脚本 Shell 的说明](https://docs.npmjs.com/cli/v11/commands/npm-run/)
+执行 `npm run dev` 时，npm 把这个目录加进脚本的 `PATH`（查找命令时要搜索的目录）。这样，负责执行脚本的 Shell 就能找到项目里的 `next`，再把参数 `dev` 交给它。[npm 脚本如何查找命令](https://docs.npmjs.com/cli/v11/commands/npm-run/)
 
-这里有两个不同问题：
+<details>
+<summary>在 Mac 上查看 next 的入口和执行它的程序</summary>
 
-- `scripts.dev` 决定这次要执行什么命令。
-- `bin` 和 `PATH` 帮助系统找到这个命令对应的文件。
-
-## 3. 找到文件后，谁来执行里面的 JavaScript
-
-打开你安装的 Next.js CLI，第一行是：
-
-```text
-#!/usr/bin/env node
-```
-
-这行叫 shebang。macOS/Linux 执行这个入口文件时，会按它指定的方式启动解释器：这里由 `env` 在 PATH 中找到 `node`，让 Node.js 执行该文件。
-
-因此，启动入口可以按下面的图从上往下追。注意两个 `dev` 分别由谁解释：
-
-```mermaid
-flowchart TD
-    A["终端中输入 npm run dev"] --> B["Shell 启动 npm"]
-    B --> C["npm 按脚本名 dev<br/>读取 scripts.dev：next dev"]
-    C --> D["npm 把本地 .bin 加入 PATH<br/>启动脚本 Shell"]
-    D --> E["Shell 找到 next 命令入口<br/>指向 Next.js 的 dist/bin/next"]
-    E --> F["shebang 指定 Node.js<br/>执行这个 CLI 文件"]
-    F --> G["Next.js CLI 解释子命令 dev<br/>启动开发服务"]
-```
-
-`dev` 在第一处是 npm 脚本名，在第二处是 Next.js 的子命令。它们恰好同名，但交给了不同程序解释。
-
-这不是逐层拼出一条固定的 `node run ...`。更接近“找到程序 → 选择执行环境 → 把参数交给程序”。`next dev` 内部还可能启动子进程，图中只画入口职责，不把它当完整进程树。
-
-npm 本身也是使用 Node.js 的程序。Node.js 在这条链路中可以运行多个工具，不是只在最后出现一次。[npm 的 bin 入口约定](https://docs.npmjs.com/cli/v11/configuring-npm/package-json/#bin)
-
-## 4. 后端为什么又多了一层 tsx
-
-你的后端启动命令是：
-
-```text
-tsx watch src/server.ts
-```
-
-可以把 `tsx` 理解为帮助 Node.js 运行 TypeScript 的工具，`watch` 表示监视相关文件，发生变化后重新运行程序。实际入口仍然是 `src/server.ts`，由它导入应用并启动监听。
-
-```text
-npm 找到后端的 dev 脚本
-→ 启动 tsx
-→ tsx 配合 Node.js 加载、转换并执行 TypeScript
-→ src/server.ts 调用 app.listen
-→ Express 服务开始接收请求
-```
-
-Node.js、tsx、Express 可以这样对应：
-
-| 对象 | 比喻 | 实际职责 |
-|---|---|---|
-| Node.js | 能开工的车间 | 执行 JavaScript，提供文件、进程和网络等能力 |
-| tsx | 图纸适配工具 | 让项目中的 TypeScript 模块进入执行流程 |
-| Express | 车间里的接单流程 | 根据 HTTP 方法和路径，组织中间件与业务函数 |
-
-比喻的边界是：tsx 和 Express 都是软件。Express 通常运行在 Node.js 进程里，并不是一台独立机器；构建工具还可能调用原生程序，不能把所有内部工作都归为 JavaScript。
-
-## 5. 亲眼检查这条链路
-
-以下命令在你的 Mac 上执行。若 MiniCMS 不在桌面，只替换第一条命令的目录。
+在已经装好依赖的前端目录运行：
 
 ```bash
 cd ~/Desktop/mini-cms/admin-web-antd
-node -p 'JSON.stringify(require("./package.json").scripts, null, 2)'
-node -p 'JSON.stringify(require("./node_modules/next/package.json").bin)'
 ls -l node_modules/.bin/next
 head -n 1 node_modules/next/dist/bin/next
 ```
 
-依次找出四个证据：脚本内容是 `next dev`；包声明了 `next` 入口；本地命令指向包里的文件；文件首行指定 Node.js。这里的 `node -p` 表示执行一小段 JavaScript 并打印结果，没有启动开发服务器。
+`ls -l` 显示本地的 `next` 链接指向哪个文件。`head -n 1` 只读那个文件的第一行，你会看到 `#!/usr/bin/env node`。这行叫 shebang，在 macOS 上它告诉系统通过 `env` 找到 `node`，用 Node.js 执行入口文件里的 JavaScript。
 
-再看执行环境：
+</details>
 
-```bash
-command -v node
-node -p 'process.execPath'
-```
+## 3. next dev、next build 和 next start 分别做什么？
 
-前者显示 Shell 找到的 node，后者显示当前 Node.js 进程所用的可执行文件。使用版本管理工具时，前者可能经过一个入口或链接，不要求输出文本完全相同。
+本地开发时，`next dev` 启动开发服务，修改页面后就能看到效果。上线时，先用 `next build` 生成生产版本，构建完成后这条命令就结束了。接着用 `next start` 启动服务，持续接收浏览器请求。
 
-最后切到后端：
+MiniCMS 后端的生产脚本是 `tsx src/server.ts`。它运行同一个后端入口，省去了开发时监视文件变化的 `watch`。
 
-```bash
-cd ~/Desktop/mini-cms/server
-node -p 'JSON.stringify(require("./package.json").scripts, null, 2)'
-```
-
-把前后端 `dev`、`start` 的区别用一句话讲出来。这个任务只检查文件，不需要重新安装依赖或启动第二份服务。
-
-## 6. 开发启动、构建和生产启动各做什么
-
-你的前端中：
-
-```text
-next dev：在开发中提供页面，编译所需代码并支持更新反馈
-next build：生成供生产运行使用的构建结果
-next start：用已有构建结果提供生产服务
-```
-
-`build` 通常完成任务后退出，`dev` 和 `start` 启动的服务则需要持续等待请求。后端当前的 `start` 仍是 `tsx src/server.ts`，并没有先生成 `dist` 再运行它；解释项目时要以真实脚本为准。
-
-“现代前端依赖 Node.js”首先常指开发、构建工具依赖它。浏览器最终执行页面里的 JavaScript；Next.js 的服务端部分在你当前的自托管方案中也使用 Node.js。下一章把这些位置分开。
-
-## 7. 合上文档，讲给别人听
+## 4. 合上文档，讲给别人听
 
 1. 为什么两个目录的 `npm run dev` 会执行不同命令？
 2. 没有全局安装 next，npm 脚本为什么能找到它？
@@ -175,9 +83,12 @@ next start：用已有构建结果提供生产服务
 4. 把后端脚本名改为 `serve`，原来的 `npm run dev` 还能自动猜到它吗？只推理，不必修改项目。
 
 <details>
-<summary>讲完后再看提示</summary>
+<summary>参考答案</summary>
 
-任务表、命令查找、解释器和命令参数分别负责不同步骤。交互式 Shell 的 PATH 不一定包含当前项目的 `.bin`，所以直接运行失败不能单独证明依赖缺失。npm 按脚本名查找，不会根据你的意图猜另一个名称。
+1. 两个目录各有一份 `package.json`。npm 读当前项目的 `scripts.dev`，所以前端执行 `next dev`，后端执行 `tsx watch src/server.ts`。
+2. 安装 Next.js 后，项目的 `node_modules/.bin` 里有 `next` 的入口。npm 运行脚本时会把这个目录加进 `PATH`，Shell 就能找到它。
+3. 不能。直接在终端输入 `next` 时，Shell 使用当前终端的 `PATH`。即使项目里已经装了 Next.js，这个 `PATH` 也可能不包含项目的 `node_modules/.bin`。
+4. 如果把 `dev` 改名为 `serve`，`npm run dev` 会提示找不到 `dev` 脚本。要启动同一个后端，改用 `npm run serve`。
 
 </details>
 

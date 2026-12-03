@@ -156,9 +156,11 @@ MiniCMS 在 `res.on("finish", ...)` 里记录耗时。`finish` 触发时，Node.
 3. 文章已经写进数据库，服务器也打印了完成日志。浏览器还要做什么，页面才能用上返回的文章？
 
 <details>
-<summary>讲完后再看提示</summary>
+<summary>参考答案</summary>
 
-去程沿着 `表单对象 → JSON 文本 → UTF-8 字节 → JSON 文本 → req.body 中的文章对象` 讲。解释第二题时，分别指明是谁检查 JSON 格式、谁检查标题类型。回程从 `res.json()` 讲到浏览器的 `response.json()`，最后再说页面怎样拿到 `data`。
+1. 前端用 `JSON.stringify` 把含有标题 `"文章"` 的对象序列化成 JSON 文本，浏览器把文本编码成 UTF-8 字节发送。如果正文分两块到，`express.json()` 要等正文收齐，将解码后的完整 JSON 文本解析成对象，路由才能从 `req.body.title` 读到 `"文章"`。
+2. `{"title":` 缺少值和结束的 `}`，`express.json()` 解析时就会报错。`{"title":123}` 是完整的 JSON，解析得到一个对象，但它的 `title` 是数字；文章路由用 Zod 校验时要求标题是字符串，所以这一步才失败。
+3. 浏览器还要读完响应正文。`await response.json()` 把收到的字节解码成文本，再把文本解析成 JavaScript 对象；页面拿到这个对象后，就能用 `body.data` 里的文章更新界面。
 
 </details>
 

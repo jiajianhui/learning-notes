@@ -55,15 +55,16 @@ Next.js 和 Express 是分别启动的服务。浏览器按钮触发的文章请
 
 文件在 `lib` 目录，并不能证明它属于服务端。调用位置和模块依赖决定它最终被用在哪一侧。
 
-## 3. use client 为什么也需要小心判断
+## 3. 写了 "use client"，为什么读取 window 还可能报错？
 
-Next.js App Router 默认把页面和布局作为 Server Components；需要状态、事件等能力时建立 Client Component 边界。
+浏览器打开网页时，会给页面里的 JavaScript 提供一个叫 `window` 的对象。例如，点击按钮时可以用 `window.innerWidth` 读取当前窗口宽度。Node.js 运行在服务端，那里没有网页窗口。
 
-但 `"use client"` 不等于“文件里的每一行都只会在浏览器执行”。首次页面加载时，Next.js 也可能在服务端预渲染客户端组件的 HTML；浏览器随后加载相应 JavaScript，接上交互能力。
+| 在哪里试 | 输入什么 | 会看到什么 |
+|---|---|---|
+| 网页开发者工具的 Console | `typeof window` | `"object"`，浏览器提供了这个对象 |
+| 终端 | `node -p 'typeof window'` | `undefined`，Node.js 默认没有这个名字 |
 
-因此，组件渲染期间直接读取 `window`，仍可能遇到服务端没有这个对象的问题。点击事件发生在浏览器；Effect 在客户端运行，这些才是理解浏览器专属操作位置的依据。[Next.js 服务端与客户端组件说明](https://nextjs.org/docs/app/getting-started/server-and-client-components)
-
-先记住三件事：构建在哪里发生、首屏怎样生成、用户点击时代码在哪里执行。它们不必是同一个时刻或同一个环境。
+为什么这个差别会影响 Next.js 组件？`"use client"` 让组件可以使用状态和点击事件。**首次打开页面时**，Next.js 也会在服务端预渲染客户端组件的 HTML。如果在组件渲染时直接读 `window.innerWidth`，这一步就可能报 `window is not defined`。**等用户点击按钮时**，处理点击的代码已经在浏览器执行，可以读取 `window`。需要在页面显示后读取窗口宽度，也可以放进 `useEffect`。[Next.js 服务端与客户端组件说明](https://nextjs.org/docs/app/getting-started/server-and-client-components)
 
 ## 4. import 怎样把多个文件连起来
 
@@ -79,11 +80,7 @@ server.ts
 
 这些箭头表示模块依赖，不表示发出了网络请求。它们通常在同一个后端进程里协作，调用函数时直接传递 JavaScript 值。直到数据库客户端真正进行查询，才会涉及后端与 PostgreSQL 的通信。
 
-加载模块时，模块顶层代码也会执行。例如 `db/client.ts` 在顶层读取 `DATABASE_URL`、创建适配器并导出 Prisma Client。标准模块加载通常会在同一进程内复用已加载的同一个模块；前后端两个独立进程不会因此共享一份内存对象。
-
-ES module 的静态依赖会先于导入它的模块主体完成求值。不要把 `import` 当作普通的“执行到这一行才加载”的函数调用。配置加载是这种顺序问题的常见入口：项目的 `db/client.ts` 使用 `import "dotenv/config"` 加载环境文件，再读取连接地址。
-
-本轮实验统一使用 `.mjs`，明确采用 ES module，可以写 `import`，不需要额外的 `package.json`。项目自身继续使用已有的 TypeScript 与 tsx 配置。
+导入模块时，模块顶层的代码也会执行。例如，`db/client.ts` 先用 `import "dotenv/config"` 加载配置，再读取 `DATABASE_URL`，创建供后端各模块使用的 Prisma Client。
 
 ## 5. TypeScript 被执行前发生了什么
 
@@ -95,7 +92,7 @@ type Input = { title: string };
 
 这个类型不能阻止客户端发送 `{ "title": 123 }`。执行时需要实际的检查逻辑，MiniCMS 使用 Zod 完成这一步。
 
-你的后端用 tsx 加载 TypeScript；它处理执行所需的转换，但不等于完整执行 TypeScript 类型检查。Node.js 24 本身也支持一部分 TypeScript 类型擦除能力，这不意味着能直接替代任意项目中的 tsx、编译配置和类型检查。这里继续解释项目已经使用的工具。
+MiniCMS 启动后端时，tsx 负责转换并运行 TypeScript 代码。完整的类型检查需要另外运行，收到请求时的字段检查则由 Zod 完成。
 
 把三个动作分开：
 
@@ -144,20 +141,7 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 公开配置会送到浏览器，所以数据库密码等服务端秘密不能放到 `NEXT_PUBLIC_` 变量中。
 
-## 8. 为什么浏览器里有 window，Node.js 里却没有？
-
-浏览器打开网页时，会给页面里的 JavaScript 提供一个叫 `window` 的对象。比如，页面代码可以用 `window.innerWidth` 读取当前网页可用的窗口宽度。Node.js 在终端里运行代码时没有网页窗口，默认也就没有 `window`。
-
-可以用同一句 JavaScript 验证这个差别。`typeof window` 的意思是“看看当前环境里的 `window` 是什么类型”。
-
-| 在哪里试 | 输入什么 | 会看到什么 |
-|---|---|---|
-| 网页的开发者工具 → Console | `typeof window` | `"object"`，浏览器提供了这个对象 |
-| 终端 | `node -p 'typeof window'` | `undefined`，Node.js 默认没有这个名字。`-p` 让 Node.js 执行引号里的代码并打印结果 |
-
-这也解释了第 3 节提到的现象：同一句 `window.innerWidth` 放在页面的点击事件里，可以读到宽度；放在 Next.js 首屏预渲染时执行，服务端就会报 `window is not defined`。
-
-## 9. 合上文档，讲给别人听
+## 8. 合上文档，讲给别人听
 
 1. JavaScript 是同一种语言，为什么 Node.js 默认没有 window？
 2. import repository 和通过 HTTP 请求另一台服务，差别在哪里？
@@ -165,9 +149,12 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 4. 页面仍请求旧地址时，怎样判断应该检查构建结果还是服务器运行配置？
 
 <details>
-<summary>讲完后再看提示</summary>
+<summary>参考答案</summary>
 
-语言能力与宿主环境能力不同。模块调用通常在进程内，HTTP 需要跨连接交换数据。公开变量会进入客户端产物；先用 Network 确认实际 URL，再追踪它在源码和构建时从哪里取得。
+1. `window` 是浏览器为网页提供的对象。Node.js 默认没有网页窗口，所以同一句 `window.innerWidth` 在浏览器的点击事件里能读到宽度，在 Node.js 里直接执行会报错。
+2. 路由 `import` 了 repository，就可以在同一个后端进程里调用它的函数，直接传入 JavaScript 值。通过 HTTP 调用另一个服务时，要把数据放进请求发给对方，再读取对方的响应。
+3. 如果前端代码引用了保存密码的 `NEXT_PUBLIC_` 变量，Next.js 构建时会把密码写进发给浏览器的 JavaScript。访问页面的人就有可能读到它。
+4. 先在 Network 看页面实际请求的 URL。如果是旧 API 地址，MiniCMS 的浏览器代码在构建时就读了 `NEXT_PUBLIC_API_BASE_URL`，要核对构建时的值和部署的前端版本。如果浏览器请求的是正确的 API，但后端连到了旧数据库，就查 API 进程读到的 `DATABASE_URL`。
 
 </details>
 
