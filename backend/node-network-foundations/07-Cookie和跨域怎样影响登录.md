@@ -2,7 +2,7 @@
 
 你在 MiniCMS 输入账号密码，登录成功。刷新管理页面以后，页面会向 `/api/auth/me` 问“我现在是谁？”这一次没有再提交密码，后端怎么认出你？
 
-登录成功时，后端给浏览器一个随机编号，浏览器用 **Cookie** 保存它。下一次请求带回这个编号，后端就能查到对应的登录记录，这份记录叫 **Session**。如果刚登录就收到 401，沿着编号走一趟：后端发出来了吗？浏览器带回来了吗？记录还有效吗？
+登录成功时，后端把这次登录记在数据库里（**Session**），并让浏览器保存一个带随机编号的 **Cookie**。刷新时，浏览器请求 `/api/auth/me` 并带上这个 Cookie。后端找到有效的登录记录，就返回你的管理员信息。
 
 ## 1. 登录成功，浏览器收到了什么？
 
@@ -11,18 +11,16 @@
 - **给数据库的登录记录。** 后端把编号算成一个用于查找的值（`tokenHash`），连同管理员 ID 和过期时间存进 Session。
 - **给浏览器的登录凭证。** 后端用 `res.cookie` 把原始编号放进名为 `mini_cms_session` 的 Cookie，通过响应头 `Set-Cookie` 交给浏览器。
 
-同一份响应的 JSON 里还有管理员的 ID 和用户名，供页面显示。刷新后，页面能重新确认身份，靠的是浏览器保存的 Cookie 和数据库里的 Session。即使两次请求复用了同一条网络连接，后端仍会检查这次请求带来的凭证。
+登录响应的 JSON 正文里还有管理员的 ID 和用户名，供页面显示。
 
-## 2. 刷新一次页面，看编号怎样回来
+## 2. 登录时看 Set-Cookie，刷新时看 Cookie
 
 按 MiniCMS README 启动本地前后端，在 `http://localhost:3000` 打开后台。用现有账号登录前，先打开开发者工具的 Network。只需看 Cookie 的名字和收发方向，凭证值留在浏览器里。
 
 | 你做的动作 | 在 Network 里选哪条请求 | 具体看什么 |
 |---|---|---|
 | 提交登录 | `POST /api/auth/login` | 响应头的 `Set-Cookie` 里有没有 `mini_cms_session`？在开发者工具的 Cookie 存储面板里能找到它吗？ |
-| 登录成功后刷新后台 | `GET /api/auth/me` | 请求的 Cookies 里有没有同名 Cookie？响应里有没有你的管理员信息？ |
-
-第一条是**后端请浏览器保存编号**，第二条是**浏览器把编号交还给后端**。开发者工具中，这两处分别出现在响应和请求里。上一章的文章 JSON 放在正文，这个凭证则随请求头发送。
+| 登录成功后刷新后台 | `GET /api/auth/me` | 请求头里的 `Cookie` 有没有带上 `mini_cms_session`？响应里有没有你的管理员信息？ |
 
 ```mermaid
 sequenceDiagram
@@ -38,11 +36,13 @@ sequenceDiagram
     A-->>B: 登录仍有效，返回管理员信息
 ```
 
-## 3. 为什么带了 Cookie 还会收到 401？
+## 3. 登录和刷新分别在检查什么？
 
-看 `server/src/middleware/require-auth.ts` 的 `RequestAuth`。它先从本次请求里读编号，再按同样的规则计算哈希，用它去查 Session。找到记录且还在有效期内，才把管理员信息交给后面的路由。退出登录时，项目会删除对应的 Session，并通知浏览器清除 Cookie。
+**点登录时**，`POST /api/auth/login` 检查账号和密码。账号不存在或密码不对，这次 POST 返回 401。
 
-现在可以根据刚才的两条请求决定往哪查：
+**刷新后台时**，`GET /api/auth/me` 检查 Cookie 和 Session。`RequestAuth` 从 Cookie 读出编号，计算哈希，再去数据库查登录记录。记录有效就返回 200 和管理员信息。
+
+如果登录 POST 已经成功，刷新时的 GET 却返回 401，再按下面三种情况查：
 
 | 你看到什么 | 下一步看哪里 |
 |---|---|
@@ -50,77 +50,59 @@ sequenceDiagram
 | 已经保存，发给 `/me` 时却没有带上 | 看这次请求实际发往哪个主机、使用什么协议，以及前端是否允许携带凭证 |
 | 请求确实带了 Cookie，`/me` 仍然返回 401 | 看响应的错误信息，检查服务端能否找到 Session，以及记录是否过期 |
 
-还有一种现象：页面报的是 **CORS 错误**，连响应内容都读不到。先记下浏览器报错，第 6 节再查它为什么不肯把响应交给页面代码。
+## 4. MiniCMS 的登录 Cookie 配了哪些属性？
 
-## 4. 浏览器根据什么决定要不要带 Cookie？
+登录成功时，后端通过 `Set-Cookie` 把登录凭证发给浏览器，同时设置下面这些属性。配置在 `server/src/modules/auth/session.ts`。
 
-比如，线上后台页面在 `admin.example.com`，点文章时请求发往 `api.example.com`。浏览器会拿**这次请求的目标地址**去匹配已经保存的 Cookie。MiniCMS 的设置集中在 `server/src/modules/auth/session.ts`，排查时按现象查对应的一行就够了。
-
-| 你的疑问 | 这项设置管什么 |
+| 项目里的配置 | 它管什么 |
 |---|---|
-| UI 和 API 是两个主机，Cookie 跟哪一个走？ | 项目省略了 `Domain`，Cookie 属于设置它的 API 主机。`Path=/` 让这个主机下的各条路径都能匹配 |
-| 线上为什么要看请求是不是 HTTPS？ | 生产配置开启 `Secure`，浏览器通过安全连接发送这个 Cookie |
-| 页面脚本读不到，怎么还能登录？ | `HttpOnly` 限制 `document.cookie` 读取它，浏览器仍能在符合条件的请求中自动携带 |
-| 跨站时也会自动带吗？ | `SameSite=Lax` 会限制跨站携带，先用下一节的两个地址判断这次请求是否跨站 |
-| 过几天为什么要重新登录？ | 浏览器的 Cookie 有保存期限，服务器也会独立检查 Session 的到期时间 |
+| 省略 `Domain` | 登录时，`api.example.com` 通过响应头 `Set-Cookie` 把 Cookie 交给浏览器。刷新后台后，请求 `api.example.com/api/auth/me` 时可以带上它，请求 `admin.example.com` 的页面时不会带。**谁给浏览器设置了这个 Cookie，浏览器就只会在请求那个主机时带上它。** |
+| `Path=/` | 该主机下的所有请求路径都能匹配这个 Cookie |
+| `HttpOnly` | 页面脚本无法通过 `document.cookie` 读取它，浏览器仍可以随请求自动发送它 |
+| 生产环境开启 `Secure` | 浏览器通过 HTTPS 向线上 API 发送这个 Cookie |
+| `SameSite=Lax` | 限制浏览器在跨站请求中携带它。下一节用本地后台和 API 的地址说明什么叫“同站” |
+| `maxAge` 设为 7 天 | 告诉浏览器这个 Cookie 可以保存多久。后端另外检查数据库中 Session 的有效期 |
 
 这些属性可以直接在浏览器的 Cookie 面板中核对。[Cookie 属性说明](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)
 
 ## 5. 同一台电脑上的两个端口，为什么也会跨域？
 
-你打开的页面是 `http://localhost:3000`，请求发往 `http://localhost:3001`。比较**协议、主机、端口**，只要有一项不同，浏览器就把它们算作不同的来源。这里端口不同，所以浏览器会检查页面有没有权限读取 API 的响应。
+假设页面在 `http://localhost:3000`，登录和刷新时都请求 `http://localhost:3001` 的 API。**这两个地址同站，但仍然跨域。** 浏览器分别判断三个问题：
 
-刚才 Cookie 的 `SameSite` 用的“站”范围更宽。这里两个地址的协议和主机相同，端口不参与站点判断，因此它们**跨来源，但同站**。这解释了一个常见现象：本地登录既要配置跨域，又可以使用 `SameSite=Lax`。线上同为 HTTPS 的 `admin.example.com` 和 `api.example.com` 也通常同站。
-
-本地跟练时两边统一用 `localhost`。如果一边改成 `127.0.0.1`，即使连的是同一台电脑，浏览器匹配 Cookie 时看到的主机名也变了。
+| 问题 | 在 MiniCMS 里怎么判断？ |
+|---|---|
+| 页面能读 API 的响应吗？（CORS） | 3000 和 3001 端口不同，所以跨域。API 需要通过 CORS 允许这个页面读取带 Cookie 的响应。 |
+| `SameSite=Lax` 会挡住 Cookie 吗？ | 两边都是 `http://localhost`，判断同站时不看端口，所以这项规则允许携带 Cookie。页面读取响应仍要满足上一行的 CORS 要求。 |
+| 如果把 API 地址换成 `127.0.0.1:3001`，原来的 Cookie 还能带上吗？ | 不能。登录时 Cookie 由 `localhost` 设置，项目又省略了 `Domain`，换成 `127.0.0.1` 就匹配不上原来的主机了。 |
 
 ## 6. 为什么 curl 能看到结果，页面却报 CORS？
 
-curl 能读到响应，说明这个地址回复了它。网页还要经过浏览器的一道检查：**这个 API 允许当前来源的页面读取带凭证的响应吗？** 这套通过响应头表达许可的规则叫 CORS。以本地后台为例，看项目两端各写了什么：
+**后端把允许的页面来源写在响应头里。浏览器收到响应后，会核对这些头，再决定是否把响应交给页面里的 JavaScript。** 比如，你在 `http://localhost:3000` 打开管理后台，页面用 `fetch` 请求 `http://localhost:3001/api/auth/me`，并设置了 `credentials: "include"`。。[CORS 说明](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)
 
-```ts
-// 管理端 lib/api-client.ts，摘出与 Cookie 有关的一行
-fetch(url, { ...options, credentials: "include" });
+```mermaid
+flowchart TD
+    A["Express 返回 HTTP 响应<br/>CORS 中间件按后端配置填写响应头"]
+    A -->|浏览器收到响应| B{"Access-Control-Allow-Origin 的值<br/>与发起请求的页面来源 http://localhost:3000 一致吗？"}
+    B -->|一致| C{"这次 fetch 使用了凭证模式 include<br/>Access-Control-Allow-Credentials 的值是 true 吗？"}
+    B -->|不一致或缺少该头| F["浏览器报 CORS 错误<br/>页面的 fetch 失败，读不到响应"]
+    C -->|否| F
+    C -->|是| D["页面的 fetch 拿到 Response<br/>可以用 response.json() 读取响应正文"]
+    A -->|curl 收到响应| E["curl 直接显示响应内容<br/>跳过浏览器的 CORS 检查"]
 ```
 
-前端的 `include` 告诉浏览器，这次跨来源请求也要按 Cookie 规则收发凭证。它发往的主机、协议等仍需满足上一节讲的条件。
-
-```ts
-// 后端 server/src/app.ts
-cors({ origin: adminWebOrigin, credentials: true });
-```
-
-后端通过响应头告诉浏览器，配置的后台来源可以读取带凭证的响应。如果页面从 `http://localhost:3000` 打开，就要和允许的来源对得上；带凭证时允许来源不能填通配符 `*`。[CORS 说明](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)
-
-MiniCMS 还会在服务器上检查写请求的 `Origin`，来源与配置不符时返回 403 和 `INVALID_ORIGIN`。接着，受保护的文章路由还会用 Session 检查管理员身份。于是排错时有三个不同的问题：**浏览器肯让页面读吗？服务器接受这个写请求的来源吗？当前管理员登录有效吗？**
+这次请求用了 `credentials: "include"`，浏览器确认响应头既允许当前页面来源、也允许携带凭证后，才会让页面代码读取响应。
 
 ## 7. 点击一次登录，Network 里怎么多了个 OPTIONS？
 
-本地后台跨来源提交 JSON 时，浏览器通常先替页面发一条 `OPTIONS`，问 API：“来自这个来源的页面能用 POST、带这个 Content-Type 吗？”这一步叫**预检**。许可通过后，浏览器才发送装着账号密码的 POST。预检结果可以缓存，所以每次登录不一定都能看到 OPTIONS。
+你点一次登录，页面要向另一个端口的 API 发送 JSON。浏览器通常先自动发一条 `OPTIONS`，问后端“允许这个页面用 POST 发 JSON 吗？”这一步叫**预检**。预检通过后，浏览器才发 `POST /api/auth/login`，把账号密码交给后端核验。
 
-回到 Network 看登录请求：如果只有 OPTIONS，随后浏览器报预检失败，先对照允许的来源、方法和请求头；如果 POST 已经发出，就点开 POST 看实际响应。OPTIONS 常见的 204 只说明这一步得到了响应，管理员的身份要在真正的登录请求里验证。
-
-<details>
-<summary>想单独查看本地 API 的预检响应头时，再用这条命令</summary>
-
-本地 API 运行时执行。下面的来源按项目默认的开发端口填写：
-
-```bash
-curl -i -X OPTIONS http://localhost:3001/api/auth/login \
-  -H 'Origin: http://localhost:3000' \
-  -H 'Access-Control-Request-Method: POST' \
-  -H 'Access-Control-Request-Headers: content-type'
-```
-
-看响应允许的来源能否对上页面地址、是否允许凭证，以及方法和请求头是否匹配。curl 只显示服务器的回答，实际放行与否由浏览器判断。
-
-</details>
+看 Network 时，如果预检失败，登录 POST 就没发出去；如果已经看到 POST，点开它的响应就能看登录结果。
 
 ## 8. 合上文档，讲给别人听
 
 1. 在登录响应和刷新后的 `/me` 请求里，分别去哪里找 `mini_cms_session`？谁发给谁？
-2. 同一个 401，“请求没带 Cookie”和“带了仍失败”，你下一步分别查哪里？
-3. 本地登录出现 OPTIONS、POST 两条记录。哪条在问跨域许可，哪条在核验密码？页面只是打不开响应时，为什么不该先去改密码？
+2. 如果登录 POST 返回 401，你先查什么？如果刷新时 `GET /api/auth/me` 返回 401，你会检查请求里的哪个 Cookie？
+3. 本地登录出现 OPTIONS、POST 两条记录。哪条在问跨域许可，哪条在核验密码？
 
 <details>
 <summary>讲完后再看提示</summary>
