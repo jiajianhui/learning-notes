@@ -212,9 +212,9 @@ Zellij 的 Web Client 也不是第一轮服务器练习的公网入口。它默�
 
 ## Rex：把持久会话融入终端应用
 
-[Rex](https://www.superlogical.com/updates/public-testing-beginning) 是 Superlogical 的终端产品。它可以作为日常终端入口，macOS 应用自带 Rex 服务端，也能连接其他机器上的 Rex 服务端，把终端界面、持久会话和远程连接一起设计。
+[Rex](https://www.superlogical.com/rex) 是 Superlogical 的终端产品。它可以作为日常终端入口，macOS 应用自带 Rex 服务端，也能连接其他机器上的 Rex 服务端，把终端界面、持久会话和远程连接一起设计。
 
-按 2026 年 10 月 5 日的公测公告，首批只开放 macOS 应用，并通过邮件候补名单分批邀请。Linux 服务端尚未纳入这轮测试，因此本章继续用 SSH + tmux 完成服务器练习；获得邀请后，可以在 Mac 上体验 Rex。当前能力与后续方向见[附录 B](./附录B-Superlogical与持久工作会话.md)。
+在上面的秒针实验里，Ubuntu 上的 tmux 保留了运行中的 `watch`。换成 Rex，就在 Ubuntu 上运行 Rex Server，从 Mac 的 Rex App 连接它，再在远端会话里启动秒针。合上 Mac 后，秒针继续在 Ubuntu 上走，手机也可以接回同一个会话。具体步骤见[附录 B 的重连练习](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)。
 
 ## 针对你的默认选择
 
@@ -225,7 +225,7 @@ Zellij 的 Web Client 也不是第一轮服务器练习的公网入口。它默�
 - 四个动作就能看懂 Session、Window、Pane、Detach 与 Attach 的关系。
 - 以后使用 Zellij、Herdr 或 Rex，这组基础概念仍然能复用。
 
-之后按实际需求选择：需要更容易发现的操作与可复用布局时试 Zellij，需要监督多个 Agent 时试 Herdr，获得公测邀请后再体验 Rex 的终端与跨 Mac 连接。这些工具各自管理会话，可以直接选择适合任务的工具。
+之后按实际需求选择：需要更容易发现的操作与可复用布局时试 Zellij，需要监督多个 Agent 时试 Herdr，想从 Mac 和手机接手同一个远端任务时试 Rex。这些工具各自管理会话，可以直接选择适合任务的工具。
 
 ## Agent 工作流：给未来的 Agent 留一张可接管的工作台
 
@@ -314,5 +314,5 @@ tmux 解决的是“连接断了，交互现场还在”，并没有决定谁能
 - [Zellij：Web Client](https://zellij.dev/documentation/web-client.html)
 - [Herdr：核心概念](https://herdr.dev/docs/concepts/)
 - [Herdr：Agents](https://herdr.dev/docs/agents/)
-- [Rex：公测范围与参与方式](https://www.superlogical.com/updates/public-testing-beginning)
+- [Rex 公开发布说明](https://www.superlogical.com/updates/rex-available-to-everyone)
 - [OpenAI：创建可供 Codex 组合调用的 CLI](https://learn.chatgpt.com/use-cases/agent-friendly-clis)

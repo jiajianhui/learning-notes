@@ -180,7 +180,7 @@ Linux 与终端在技术上不是一回事，但在服务器开发中几乎总�
 
 [tmux、Herdr 与 Rex 怎样保留和管理终端现场](./附录B-Superlogical与持久工作会话.md)
 
-tmux 用来理解会话保留，Herdr 用来管理多个 Agent 的状态，Rex 用来认识终端与远程连接的一体体验。Herdr 按需选试；Rex 已于 [2026 年 10 月 5 日开始 macOS 邀请制公测](https://www.superlogical.com/updates/public-testing-beginning)，获得邀请后可选体验，Linux 服务器实操仍按主线进行。
+先用第 07 章的 tmux 练习理解会话怎样保留。需要集中查看多个 Agent 的状态时可以试 Herdr。Rex 已于 [2026 年 12 月 3 日公开发布](https://www.superlogical.com/updates/rex-available-to-everyone)，可以跟着附录[从 Mac 连接阿里云上的 Rex Server，断开后再接回同一会话](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)，也可以用 iPhone 接手。
 
 ---
 

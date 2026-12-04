@@ -1,6 +1,6 @@
 # 附录 B：Herdr、Superlogical 与持久工作现场
 
-> 状态核对：2026 年 10 月 20 日。[Herdr 已提供 Linux、macOS 与 Windows 的稳定渠道版本](https://herdr.dev/docs/install/)；[Rex 于 10 月 5 日开始邀请制公测](https://www.superlogical.com/updates/public-testing-beginning)，首批仅开放 macOS 应用，其他平台尚未纳入这轮测试。
+> 状态核对：2026 年 12 月 4 日。[Herdr 提供 Linux、macOS 与 Windows 的稳定渠道版本](https://herdr.dev/docs/install/)；[Rex 已于 12 月 3 日公开发布](https://www.superlogical.com/updates/rex-available-to-everyone)，Mac、iPhone 和 iPad 客户端可以连接 Linux 上的 Rex Server。
 >
 > 名称先对齐：Superlogical 是公司，Rex 是它的终端产品；Herdr 是独立的终端工作区管理器。
 
@@ -14,7 +14,7 @@
 |---|---|---|
 | tmux | 通用的终端会话管理器 | 用 Session、Window、Pane 保留日志、检查和 Agent；Detach 后，再 Attach 回来 |
 | Herdr | 面向多个 Coding Agent 的终端工作区 | 保留现场，再按项目组织终端，并汇总受支持 Agent 的状态，找到需要介入的那个 |
-| Rex | 集成持久会话与远程连接的终端应用 | 从终端 App 进入本机或远端 Rex 服务端管理的现场，在当前公测范围内体验跨 Mac 重连 |
+| Rex | 集成持久会话与远程连接的终端应用 | 从 Mac 打开 Linux 上的会话，断线后用 Mac 或 iPhone 接回同一任务 |
 
 三者的能力有交集，表中列的是各自的介绍重点。它们各自实现会话管理，可以根据实际任务选择主要工作台。
 
@@ -57,15 +57,7 @@ unknown：暂时无法可靠判断
 
 ## Rex：把终端、持久会话与远程连接一起设计
 
-Rex 可以直接作为日常终端 App 使用。[2026 年 10 月 5 日的公测公告](https://www.superlogical.com/updates/public-testing-beginning)明确了这些能力与范围：
-
-- 提供持久会话、远程连接和程序活动状态。
-- macOS 应用自带 Rex 服务端，也能连接其他 Rex 服务端；多台 Mac 可以运行 Rex 并互相连接。
-- 首批只测试 macOS 应用，通过邮件候补名单分批邀请。Linux、Windows 服务端已有内部运行版本，但与其他平台客户端一样，尚未纳入这轮公测。
-
-跨机器连接的另一端需要 Rex 服务端。[当前安装总览](https://www.superlogical.com/rex/docs/installation)仍只开放 macOS，[Linux 安装说明](https://www.superlogical.com/rex/docs/linux/installation)页首也明确注明服务端尚未发布供测试，文档正在先行编写。因此，本轮 Linux 学习服务器仍使用 SSH + tmux；拿到邀请后，可以先在 Mac 上体验 Rex。
-
-公告还承诺：Rex 客户端和服务端免费、无需账号，支持完全自托管；具体商业化计划仍待公布。测试邀请需要加入邮件名单，稳定公开版计划提供直接下载。
+Rex 基于 libghostty 提供终端界面。Mac 客户端自带本机服务端，也能通过 SSH 连接 Linux 上的 Rex Server。选择哪台主机创建会话，Shell 和里面的程序就跑在哪台机器上。Mac 合盖断线后，仍在运行的远端服务会保留会话。Rex 可免费自托管，无需注册账号。Linux 已提供服务端，原生 Linux 桌面客户端仍在规划中。
 
 详细文档还说明了两种与 Agent 工作流有关的能力：
 
@@ -73,6 +65,34 @@ Rex 可以直接作为日常终端 App 使用。[2026 年 10 月 5 日的公测�
 - **Agent 操作终端**：[CLI 与内置 Agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) 让受支持的 Agent 创建标签页、分屏、读取终端画面和输入命令，帮助组织与检查工作现场。
 
 因此，两者的比较也要看状态从哪里来：Herdr 可以识别受支持 Agent 的画面，或接收集成上报；Rex 的状态协议让程序主动上报。具体 Agent 是否已经接入、能否可靠提示需要人工介入的任务，要结合对应集成与实际体验确认。这里先认识这些能力，安装与配置暂不加入主线。
+
+### 在阿里云上试一次 Rex 重连
+
+沿用第 04 章已经能登录的 Ubuntu 学习服务器。下面用 `aliyun` 表示 Mac 上的 SSH 别名，如果你保存的是 `linux-learning`，在 Mac 端换成自己的别名即可。
+
+1. **在 Mac 安装 Rex App，再从原来的终端登录服务器。** 执行 `ssh aliyun`，用 `hostname` 和 `whoami` 记下远端机器名和登录用户。后面用同一用户接回会话。[Mac 客户端下载](https://www.superlogical.com/rex)
+
+2. **在 Ubuntu 安装 Rex，并为当前用户启用个人服务。** 第一条命令使用官方稳定版安装源，第二条以当前登录用户执行，使 Ubuntu 在该用户退出登录后仍能保留个人服务。[Linux 安装说明](https://www.superlogical.com/rex/docs/linux/installation)
+
+   ```bash
+   curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
+   rex server install
+   ```
+
+   执行 `loginctl show-user "$(whoami)" -p Linger`，看到 `Linger=yes` 表示该用户退出后服务仍可运行。如果显示 `Linger=no`，在 Ubuntu 上执行 `sudo loginctl enable-linger "$(whoami)"`，再查一次。然后输入 `exit` 回到 Mac，执行 `ssh aliyun rex version`。看到远端 Rex 的版本号，就说明这个 SSH 别名能找到服务器上的程序。
+
+3. **从 Mac 的 Rex App 打开远端会话。** 选择 **Add Remote Host…**，填入 `ssh://aliyun`。选中这台主机，新建会话，在里面运行下面两行。第一行显示远端机器名和当前 Shell 的进程号，第二行启动与第 07 章相同的秒针。这个连接复用已有的 SSH 配置和端口。[Rex 远程连接说明](https://www.superlogical.com/rex/docs/linux/remote-access)
+
+   ```bash
+   echo "$(hostname) PID=$$"
+   watch -n 1 'date; echo; hostname; echo; whoami'
+   ```
+
+4. **退出 Mac 上的 Rex App，稍后重新打开，选回同一主机下刚才的会话。** 此时应能看到秒针仍在刷新。也可以合上 Mac，用 iPhone 上的 Rex 接手。手机需要能通过 SSH 登录同一台服务器、使用同一用户；在手机上填写实际主机地址和端口，并为手机的 SSH 密钥配置登录权限。Mac 上的 `aliyun` 别名只保存在 Mac 的 SSH 配置中。[iPhone 的 SSH 密钥设置](https://www.superlogical.com/rex/docs/reference/ios-settings)
+
+5. **验证接回的是原来的 Shell。** 在接手的设备上按 `Ctrl+C` 停下秒针，再执行 `echo "$(hostname) PID=$$"`。机器名和进程号应与第 3 步一致。如果当时运行的是还在等待输入的 Coding Agent，这时也能在原来的终端继续回答它。
+
+**2 核 2 GB 的学习服务器**通常足够做这个秒针实验。安装软件主要占磁盘；打开会话后，tmux 或 Rex Server、Shell 以及里面启动的每个程序才会占用运行资源。在同一台机器上跑数据库、构建 Next.js 或并行启动多个 Agent 时，剩余内存更值得关注。可以在打开会话前后各执行一次 `free -h`，比较 `available`，再用 `top` 看实际消耗 CPU 和内存的进程。
 
 ## 这和 Ghostty 是什么关系
 
@@ -107,7 +127,7 @@ Agent 让这种需求更容易被看见：
 
 这些工作可能跨越本地机器、远程服务器、CI 和生产系统。Superlogical 想让工作本身拥有长期存在的 Session，让人和程序都能读取状态、保留历史并执行动作。
 
-[官网](https://www.superlogical.com/)也描述了 Web、原生 macOS / iOS 访问和实时共享 Session 的方向。当前公测开放哪些平台与功能，以具体测试公告为准；这些长期目标需要与 Rex 已公开的能力分开阅读。
+今天已经能用 Mac 或 iPhone 接回同一个远端终端。这是团队围绕持久 Session 做出的第一款产品。[Superlogical 发布说明](https://www.superlogical.com/updates/rex-available-to-everyone)
 
 ## 补充背景：Superlogical 的团队
 
@@ -153,7 +173,7 @@ Tobias Lütke      Tomas Reimers
 
    先保证普通 `ssh aliyun` 能登录；Herdr 若需要在远端安装匹配版本，会交互式提示，不把它当作这一套 Linux 主线的必做步骤。
 
-5. 对 Rex 感兴趣时加入官网邮件候补名单，获得邀请后，在 Mac 或多台 Mac 上体验同一个任务。Linux 服务端公开参与测试后，再验证它能否接入现有学习服务器。
+5. 想从不同设备接手同一任务时，完成上面的 [Rex 重连练习](#在阿里云上试一次-rex-重连)，对比它和 tmux 接回秒针的方式。
 
 比较时记录这些实际结果：
 
@@ -174,7 +194,7 @@ Tobias Lütke      Tomas Reimers
 - [Herdr：Agent 状态与集成](https://herdr.dev/docs/agents/)
 - [Herdr：持久会话与远程 SSH](https://herdr.dev/docs/persistence-remote/)
 - [Superlogical 官方说明](https://www.superlogical.com/)
-- [Rex：公测范围、费用与参与方式](https://www.superlogical.com/updates/public-testing-beginning)
+- [Rex 公开发布说明](https://www.superlogical.com/updates/rex-available-to-everyone)
 - [Rex：当前安装范围](https://www.superlogical.com/rex/docs/installation)
 - [Rex：程序状态上报协议](https://www.superlogical.com/rex/docs/build/program-status)
 - [Rex：Agent 操作终端](https://www.superlogical.com/rex/docs/automate/agent-skill)
