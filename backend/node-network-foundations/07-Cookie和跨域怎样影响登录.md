@@ -108,7 +108,7 @@ flowchart TD
 <summary>参考答案</summary>
 
 1. 登录时看 `POST /api/auth/login` 的响应头 `Set-Cookie`，是后端把 `mini_cms_session` 发给浏览器。刷新时看 `GET /api/auth/me` 的请求头 `Cookie`，是浏览器把它带回后端。
-2. 登录 POST 返回 401，先核对这次提交的账号和密码。刷新时 `/api/auth/me` 返回 401，先看请求头 `Cookie` 有没有 `mini_cms_session`；如果带了，再查服务端对应的 Session 是否仍然有效。
+2. 登录 POST 返回 401，先核对这次提交的账号和密码。刷新时 `/api/auth/me` 返回 401，先看请求头 `Cookie` 有没有 `mini_cms_session`。如果带了，就查数据库里有没有对应的 Session；查到了，再看它是否已经过期。
 3. `OPTIONS` 是浏览器发的预检，用来确认后端是否允许页面发这次跨域请求。预检通过后，浏览器才发登录 `POST`，由后端核验其中的账号和密码。
 
 </details>
