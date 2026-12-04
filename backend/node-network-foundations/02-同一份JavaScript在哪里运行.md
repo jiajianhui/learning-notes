@@ -64,7 +64,11 @@ Next.js 和 Express 是分别启动的服务。浏览器按钮触发的文章请
 | 网页开发者工具的 Console | `typeof window` | `"object"`，浏览器提供了这个对象 |
 | 终端 | `node -p 'typeof window'` | `undefined`，Node.js 默认没有这个名字 |
 
-为什么这个差别会影响 Next.js 组件？`"use client"` 让组件可以使用状态和点击事件。**首次打开页面时**，Next.js 也会在服务端预渲染客户端组件的 HTML。如果在组件渲染时直接读 `window.innerWidth`，这一步就可能报 `window is not defined`。**等用户点击按钮时**，处理点击的代码已经在浏览器执行，可以读取 `window`。需要在页面显示后读取窗口宽度，也可以放进 `useEffect`。[Next.js 服务端与客户端组件说明](https://nextjs.org/docs/app/getting-started/server-and-client-components)
+写了 `"use client"`，组件就可以使用状态、点击事件和 `useEffect`。首次打开页面时，Next.js 仍可能在服务器上执行这个组件函数，生成首屏 HTML。如果 `const width = window.innerWidth` 直接写在函数里，服务器执行到这一行就会报 `window is not defined`。
+
+**那在哪里读窗口宽度？** 点击按钮时才需要，就在点击事件的回调里读。组件刚显示就需要，就在 `useEffect` 的回调里读。这个回调只在浏览器里执行，服务端渲染时会跳过它。[React 对 useEffect 的说明](https://react.dev/reference/react/useEffect)
+
+**每个用 `useEffect` 的文件都要写 `"use client"` 吗？** 假设 A 导入 B。A 写了 `"use client"`，B 就可以直接用 `useEffect`，不用再写一遍。反过来，如果只有 B 写了，A 不会因为导入 B 就变成客户端组件。[Next.js 客户端组件说明](https://nextjs.org/docs/app/getting-started/server-and-client-components)
 
 ## 4. import 怎样把多个文件连起来
 
@@ -80,11 +84,11 @@ server.ts
 
 这些箭头表示模块依赖，不表示发出了网络请求。它们通常在同一个后端进程里协作，调用函数时直接传递 JavaScript 值。直到数据库客户端真正进行查询，才会涉及后端与 PostgreSQL 的通信。
 
-导入模块时，模块顶层的代码也会执行。例如，`db/client.ts` 先用 `import "dotenv/config"` 加载配置，再读取 `DATABASE_URL`，创建供后端各模块使用的 Prisma Client。
+同一个后端进程里，第一次导入 `db/client.ts` 时会创建一个 Prisma 客户端。哪个文件要查数据库，就导入 `prisma`，用的都是这一个实例。
 
 ## 5. TypeScript 被执行前发生了什么
 
-类型声明帮助开发工具检查代码，但不会自动成为网络输入的运行时规则。
+把 `title` 声明为 `string`，编辑器就能提醒你别把标题写成数字，但后端收到请求时还得检查客户端实际发来的值。
 
 ```ts
 type Input = { title: string };
@@ -92,17 +96,7 @@ type Input = { title: string };
 
 这个类型不能阻止客户端发送 `{ "title": 123 }`。执行时需要实际的检查逻辑，MiniCMS 使用 Zod 完成这一步。
 
-MiniCMS 启动后端时，tsx 负责转换并运行 TypeScript 代码。完整的类型检查需要另外运行，收到请求时的字段检查则由 Zod 完成。
-
-把三个动作分开：
-
-```text
-转换：让源码能进入执行流程
-类型检查：在执行前发现类型使用问题
-运行时校验：检查真正收到的数据
-```
-
-“项目能启动”证明了其中一部分，不能单独证明另外两部分已经通过。
+后端能启动，只说明 `tsx` 成功转换并运行了启动代码。要查代码里有没有类型错误，还得单独运行 TypeScript 类型检查。至于请求里的 `title` 到底是不是字符串，Zod 会在请求到达后检查。
 
 ## 6. 环境变量是谁的环境
 
@@ -118,26 +112,15 @@ const port = Number(process.env.PORT ?? 3001);
 
 `.env` 则只是一个文件。必须有人读取它，值才会进入程序使用的配置：MiniCMS 后端使用 dotenv；Next.js 有自己的 `.env*` 加载约定；Compose 也有读取和传递变量的规则。三者不能合并成“放一个 .env，所有程序就自动拥有配置”。
 
-在终端运行下面的最小观察，不读取项目密钥：
+## 7. 为什么改了 `.env`，页面还在请求旧的 API 地址？
 
-```bash
-FOUNDATIONS_LABEL=from-shell node -p 'process.env.FOUNDATIONS_LABEL'
-node -p 'process.env.FOUNDATIONS_LABEL'
-```
-
-第一条应输出 `from-shell`。如果你之前没有在 Shell 中设置同名变量，第二条输出 `undefined`。前一条只给那次启动的命令附加了变量，没有永久修改 Shell，也没有修改任何 `.env`。
-
-## 7. 前端的公开配置为什么在构建后固定
-
-项目的 `api-client.ts` 读取：
+MiniCMS 管理端在 `api-client.ts` 里这样读取 API 地址：
 
 ```ts
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 ```
 
-在浏览器端构建中，Next.js 会把这类直接引用替换为构建时取得的公开值。浏览器拿到的是包含地址的 JavaScript，不是在运行时访问服务器的 `process.env`。
-
-可以把它想成印在传单上的电话号码：改了办公室通讯录，不会改掉已经印出的传单。生产构建时写入旧 API 地址，之后只改服务器环境变量或重启容器，旧页面代码不会自动换号；需要重新构建并交付相应前端产物。[Next.js 环境变量说明](https://nextjs.org/docs/app/guides/environment-variables#bundling-environment-variables-for-the-browser)
+运行 `next build` 时，Next.js 就把当时的 API 地址写进了发给浏览器的 JavaScript。之后改服务器的 `.env`，已经部署的页面仍会用旧地址。要让页面请求新地址，得用新配置重新构建并部署管理端。[Next.js 环境变量说明](https://nextjs.org/docs/app/guides/environment-variables#bundling-environment-variables-for-the-browser)
 
 公开配置会送到浏览器，所以数据库密码等服务端秘密不能放到 `NEXT_PUBLIC_` 变量中。
 
@@ -146,15 +129,15 @@ const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 1. JavaScript 是同一种语言，为什么 Node.js 默认没有 window？
 2. import repository 和通过 HTTP 请求另一台服务，差别在哪里？
 3. 把数据库密码写到 NEXT_PUBLIC_ 变量中，会发生什么？
-4. 页面仍请求旧地址时，怎样判断应该检查构建结果还是服务器运行配置？
+4. 改了 `.env`，页面还在请求旧的 API 地址，该查什么？
 
 <details>
 <summary>参考答案</summary>
 
-1. `window` 是浏览器为网页提供的对象。Node.js 默认没有网页窗口，所以同一句 `window.innerWidth` 在浏览器的点击事件里能读到宽度，在 Node.js 里直接执行会报错。
+1. `window` 是浏览器为网页提供的对象。Node.js 默认没有网页窗口，也就没有 `window`。
 2. 路由 `import` 了 repository，就可以在同一个后端进程里调用它的函数，直接传入 JavaScript 值。通过 HTTP 调用另一个服务时，要把数据放进请求发给对方，再读取对方的响应。
 3. 如果前端代码引用了保存密码的 `NEXT_PUBLIC_` 变量，Next.js 构建时会把密码写进发给浏览器的 JavaScript。访问页面的人就有可能读到它。
-4. 先在 Network 看页面实际请求的 URL。如果是旧 API 地址，MiniCMS 的浏览器代码在构建时就读了 `NEXT_PUBLIC_API_BASE_URL`，要核对构建时的值和部署的前端版本。如果浏览器请求的是正确的 API，但后端连到了旧数据库，就查 API 进程读到的 `DATABASE_URL`。
+4. 查前端上次构建时用的 `NEXT_PUBLIC_API_BASE_URL`。如果是旧地址，就用新地址重新构建并部署管理端。
 
 </details>
 
