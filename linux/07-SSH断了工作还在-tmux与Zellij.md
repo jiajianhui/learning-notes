@@ -99,6 +99,11 @@ exit
 
 ```bash
 ssh linux-learning
+```
+
+登录成功后，在服务器执行：
+
+```bash
 tmux ls
 tmux attach -t playground
 ```
@@ -184,75 +189,19 @@ tmux 能熬过 SSH 断线，但熬不过服务器关机、tmux 进程退出或�
 
 如果你想“回来看到原来的终端画面”，选 Session 管理器。如果你想“服务器重启后网站自动回来”，选服务管理。
 
-## Zellij 是另一种现代答案
+## 什么时候试其他会话工具
 
-Zellij 与 tmux 解决相近问题，但更强调开箱可见的界面、布局、插件和现代交互。
+第一轮用 tmux 完成断线重连就够了。想用可视布局和快捷键提示时可以试 Zellij，想汇总多个 Agent 的状态可以看 Herdr，想用 Mac 和手机接回同一个远端任务可以试 Rex。具体比较和重连练习见[附录 B](./附录B-Superlogical与持久工作会话.md)。
 
-当前值得知道的差异：
+## 选读：用 tmux 同时看 MiniCMS 日志和接口响应
 
-| 角度 | tmux | Zellij |
-|---|---|---|
-| 第一印象 | 朴素，很多能力藏在快捷键和命令里 | 状态栏会提示常用操作 |
-| 服务器普及度 | 很高，资料和系统包丰富 | 较新，需要额外确认安装方式和版本 |
-| 配置与布局 | `.tmux.conf` 和命令 | KDL 配置、Layout 和插件 |
-| Session 恢复 | 运行中的 tmux server 保存现场 | 还可序列化已退出 Session 的布局和命令 |
-| Web 访问 | 本身不提供 | 当前版本提供可选 Web Client |
-
-Zellij 的 Session Resurrection 不等于让进程穿越服务器重启。它保存布局与命令，之后重新创建现场；默认会先等待你确认，再重新执行发现的命令。
-
-Zellij 的 Web Client 也不是第一轮服务器练习的公网入口。它默认关闭，并涉及认证、HTTPS 和新的攻击面。现在继续通过 SSH 使用 tmux 即可。
-
-## Herdr：管理多个 Agent 的终端工作区
-
-[Herdr](https://herdr.dev/docs/) 是已经发布的终端工作区管理器。它由自己的后台服务保管终端进程，客户端可以离开再连接，并按项目工作区组织终端。
-
-它还会识别终端里受支持的 Coding Agent，汇总谁正在工作、谁需要输入、谁已经完成。你同时跑几个 Agent 时，可以直接找到需要自己介入的那个。
-
-它适合解决“多个 Agent 让我频繁巡查终端”的问题。工作区结构、状态含义与自动化接口集中放在[附录 B](./附录B-Superlogical与持久工作会话.md)，这里先掌握它与 tmux 共有的离开、重连与保留现场。
-
-## Rex：把持久会话融入终端应用
-
-[Rex](https://www.superlogical.com/rex) 是 Superlogical 的终端产品。它可以作为日常终端入口，macOS 应用自带 Rex 服务端，也能连接其他机器上的 Rex 服务端，把终端界面、持久会话和远程连接一起设计。
-
-在上面的秒针实验里，Ubuntu 上的 tmux 保留了运行中的 `watch`。换成 Rex，就在 Ubuntu 上运行 Rex Server，从 Mac 的 Rex App 连接它，再在远端会话里启动秒针。合上 Mac 后，秒针继续在 Ubuntu 上走，手机也可以接回同一个会话。具体步骤见[附录 B 的重连练习](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)。
-
-## 针对你的默认选择
-
-第一轮先学 tmux，理由很实际：
-
-- Ubuntu 上容易安装。
-- 与 SSH 服务器场景直接相关。
-- 四个动作就能看懂 Session、Window、Pane、Detach 与 Attach 的关系。
-- 以后使用 Zellij、Herdr 或 Rex，这组基础概念仍然能复用。
-
-之后按实际需求选择：需要更容易发现的操作与可复用布局时试 Zellij，需要监督多个 Agent 时试 Herdr，想从 Mac 和手机接手同一个远端任务时试 Rex。这些工具各自管理会话，可以直接选择适合任务的工具。
-
-## Agent 工作流：给未来的 Agent 留一张可接管的工作台
-
-这里的 Agent 工作流首先是一组可以被人看见、暂停和接管的运行关系：Agent 在哪台机器工作，用什么权限，修改了哪些文件，测试和日志在哪里，人怎样回来验收。tmux 可以承载它，Herdr 则进一步尝试自动看懂这些工作台的状态。
-
-这里也正好可以分清 CLI 与 TUI：
+先分清命令行界面（CLI）和文本用户界面（TUI）：
 
 - CLI 通常接收参数，输出结果，然后结束，例如 `git status` 和 `curl URL`。
 - TUI 在终端里持续显示和接收操作，例如 `top`、tmux、Zellij 和交互式 Coding Agent。
 - 一条 CLI 命令可以启动一个 TUI，它们描述的是两种交互方式，不是互相排斥的工具类别。
 
-### “快”不是每一次切换都更快
-
-如果只是切换 Codex 任务、浏览文件、审查 diff 或查看图片，GUI 往往更快，也更容易发现功能。TUI 的优势不在单次点击，而在持续保留同一个文本工作现场：
-
-```text
-GUI
--> 更快地寻找、浏览和切换对象
-
-CLI
--> 更准确地重复和组合动作
-
-TUI
--> 同时保留几个持续运行的文本现场
-```
-
-### 一个真正占优势的现场
+GUI 适合浏览文件和审查改动。下面用 tmux 的分屏保留几条持续运行的命令，方便把请求结果和同一时间的日志放在一起看。
 
 以后 Mini CMS 已按第 20A 章用 Docker Compose 运行时，假设 API 偶尔请求失败。在服务器进入 `/opt/mini-cms/deploy`，这里存放 `docker-compose.yml` 和 `.env`，下面的命令就可以直接使用 `docker compose`。可以把临时排错 Session 组织成：
 
@@ -262,6 +211,8 @@ minicms-debug
 ├── check：每两秒请求一次公开文章接口
 └── agent：交互式 Coding Agent 或普通 Shell
 ```
+
+想跟着摆出这三个 Pane，先在服务器执行 `cd /opt/mini-cms/deploy`，再执行 `tmux new -s minicms-debug`。按 `Control-b`，松开再按 `%` 左右分屏。在右侧按 `Control-b`，松开再按 `"` 上下分屏。按 `Control-b`，松开再按方向键切换，左侧看日志，右上检查接口，右下保留普通 Shell。各 Pane 运行 Compose 命令前用 `pwd` 确认目录。
 
 `logs` Pane 持续显示新日志：
 
@@ -277,20 +228,30 @@ watch -n 2 'curl -fsS http://127.0.0.1:3001/api/public/articles || echo FAIL'
 
 这里的 `curl -f` 会把 HTTP 错误状态当作失败，`-sS` 隐藏普通进度但保留错误；只有 `curl` 返回非零退出码时，Shell 才执行 `||` 后面的 `echo FAIL`。正常响应包含 `data` 和 `pagination`，没有已发布文章时 `data` 是空数组。这是临时排错中的业务接口检查，排查结束后按 `Ctrl+C` 停止。
 
+**盯屏幕和交给脚本判断，有一个区别。** 如果 `curl` 失败，`echo FAIL` 成功后，`||` 这组命令的退出码通常是 `0`。脚本或 Agent 可以直接读取单独运行 `curl` 的退出码。手动验证时，在终端紧接着用 `echo $?` 显示它：
+
+```bash
+curl -fsS http://127.0.0.1:3001/api/public/articles
+echo $?
+```
+
+还要核对返回内容。退出码为 `0` 本身不能证明收到的是预期的文章列表。
+
 `agent` Pane 留给 Coding Agent 或人工排查。例如先收窄最近十分钟的错误：
 
 ```bash
 docker compose logs --since=10m api | grep -E 'ERROR|ECONNREFUSED'
 ```
 
-如果日志出现数据库连接失败，左边保留原始证据，右上仍在重复检查接口，右下则检查 Compose 状态和 `DATABASE_URL`。修复测试环境配置并重启服务后，不必重新打开三个页面：日志出现新的启动记录，接口检查也会从 `FAIL` 变回正常响应。
+如果日志出现数据库连接失败，左边保留原始证据，右上仍在重复检查接口，右下则检查 Compose 状态和 `DATABASE_URL`。请勿把含密码的连接串打印到共享终端。若在测试环境更新了 Compose 注入的变量，需要重建相应容器才能读取新值。若日志跟踪已经结束，重新运行左侧命令，再对照启动日志和右上角的业务响应。
 
 这里真正节省的是恢复现场和搬运信息的时间：
 
 - SSH 断开后，日志、检查和 Agent 仍留在同一个 Session。
 - 命令输出可以通过管道直接筛选，不需要在几个界面之间复制粘贴。
-- 同一条检查命令可以由人、Agent 或脚本重复执行，退出码仍然表达相同结果。
 - 日志、检查与修改同时可见，修复是否生效能立刻得到反馈。
+
+排查完成后，在日志和检查 Pane 分别按 `Control-C`，再在三个 Shell 里逐个输入 `exit` 结束实验会话。
 
 线上 API 本身仍然应该交给 Docker Compose 或 systemd 管理；tmux 只保留人和 Agent 的临时观察、测试与排错现场。
 

@@ -94,6 +94,8 @@ UTM 中的 Ubuntu Desktop ARM64
 
 ## 每次只偷走一个喜欢的点子
 
+2026 年 8 月 31 日，DHH 分享了一个小例子。Jason Fried 用一个周末和 AI 来回沟通，做出了自己的第一个 Omarchy 插件，一只世界时钟。[看 DHH 的转发](https://x.com/dhh/status/2094286817910501779)与 [Jason 的演示](https://x.com/jasonfried/status/2094225265069379678)。
+
 完成核心路线后，每次只选一个问题：
 
 1. 用 Ghostty 改善 Mac 终端体验，但保留 zsh 和现有命令。

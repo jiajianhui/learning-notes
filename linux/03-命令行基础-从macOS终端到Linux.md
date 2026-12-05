@@ -130,20 +130,22 @@ env | sort | less
 
 ---
 
-## 在 8000 号窗口开一家一分钟小店
+## 用 Node.js 在本机监听 8000 端口
 
-在第一个终端启动：
+在 Mac 的第一个终端运行 `node -v`。后面的 CLI 需要内置 `fetch`，可以沿用 MiniCMS 使用的 Node.js 24。然后启动服务：
 
 ```bash
-node -e 'require("http").createServer((request, response) => response.end("hello from 8000\n")).listen(8000)'
+node -e 'require("http").createServer((request, response) => response.end("hello from 8000\n")).listen(8000, "127.0.0.1")'
 ```
 
 在第二个终端请求：
 
 ```bash
-curl http://localhost:8000
+curl http://127.0.0.1:8000
 lsof -nP -iTCP:8000 -sTCP:LISTEN
 ```
+
+看 `lsof` 输出的 `NAME` 列，应是 `127.0.0.1:8000 (LISTEN)`。`curl` 的地址决定这一次请求发到哪里，`listen` 的地址决定服务接受哪些连接。省略监听地址时，Node.js 可能接受来自其他网卡的连接，即使你自己始终用 `localhost` 访问。[Node.js 监听地址说明](https://nodejs.org/api/net.html#serverlistenport-host-backlog-callback)
 
 先不要关闭第一个终端里的服务。此时已经跑通：
 
@@ -209,11 +211,13 @@ main();
 
 ```bash
 node sitecheck.js --help
-node sitecheck.js http://localhost:8000
+node sitecheck.js http://127.0.0.1:8000
 echo $?
-node sitecheck.js http://localhost:9999
+node sitecheck.js http://127.0.0.1:9999
 echo $?
 ```
+
+8000 应返回 `200 OK`，退出码为 `0`。这里假定 9999 没有服务监听，预期请求失败，退出码为 `1`。如果它有响应，换一个空闲端口做失败对照。
 
 这段代码只有一条完整链路：
 
@@ -235,7 +239,7 @@ URL 参数
 
 ```bash
 chmod +x sitecheck.js
-./sitecheck.js http://localhost:8000
+./sitecheck.js http://127.0.0.1:8000
 ```
 
 第一行 `#!/usr/bin/env node` 告诉系统用 PATH 中的 Node.js 运行文件；`chmod +x` 增加执行权限。这里仍然要写 `./`，因为当前目录通常不在 PATH 中。第一轮不急着把自制命令安装到全局。
@@ -243,10 +247,10 @@ chmod +x sitecheck.js
 最后把两种输出分开保存：
 
 ```bash
-./sitecheck.js http://localhost:8000 > check-result.txt
+./sitecheck.js http://127.0.0.1:8000 > check-result.txt
 cat check-result.txt
 
-./sitecheck.js http://localhost:9999 2> check-error.txt
+./sitecheck.js http://127.0.0.1:9999 2> check-error.txt
 cat check-error.txt
 ```
 
@@ -255,7 +259,7 @@ cat check-error.txt
 现在回到第一个终端按 `Control-C` 停止服务，再在第二个终端执行：
 
 ```bash
-./sitecheck.js http://localhost:8000
+./sitecheck.js http://127.0.0.1:8000
 echo $?
 ```
 

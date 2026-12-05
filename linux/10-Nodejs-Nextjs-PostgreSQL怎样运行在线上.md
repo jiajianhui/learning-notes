@@ -1,35 +1,26 @@
 # 10. 把网站装上发射架：Next.js、Express 与 PostgreSQL 在线上碰头
 
-前面捡到的东西看起来很散：Linux、SSH、端口、Docker、域名、证书。现在把它们全部摆上桌，拼成一张能指导网站从浏览器走到数据库的总装图：
+在浏览器打开 MiniCMS 管理端，看到页面，就能证明数据库正常吗？
 
-```text
-浏览器
--> HTTPS 域名
--> 反向代理
--> Next.js 页面或 Express API
--> Prisma
--> PostgreSQL
+先把两次请求分开看。第一次请求页面，Nginx 把它交给 Next.js。页面里的 JavaScript 在浏览器运行后，再向 API 域名发起请求。查询文章时，由 Express 通过 Prisma 读取 PostgreSQL。
+
+## 两个域名怎样把请求送到不同容器
+
+```mermaid
+flowchart TD
+    B["浏览器"] -->|请求管理页面| W["admin.example.com:443"]
+    B -->|页面脚本请求 API| A["api.example.com:443"]
+    W --> N["宿主机 Nginx：按域名选上游"]
+    A --> N
+    N -->|admin 域名| F["宿主机 127.0.0.1:3000"]
+    N -->|api 域名| S["宿主机 127.0.0.1:3001"]
+    F -->|端口映射| X["Next.js 容器返回页面"]
+    S -->|端口映射| E["Express 容器处理 API 请求"]
+    E -->|Prisma 查询文章| P["postgres:5432"]
+    P --- V["PostgreSQL 数据卷"]
 ```
 
-这一章把前面的 Linux 基础串到当前 Mini CMS：谁接收请求、谁运行代码、谁保存数据。具体 Dockerfile、Compose 和面板操作集中在[后端 20A](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md)，这里先看懂它们为什么这样配合。
-
-## 先把所有角色请到同一张桌上
-
-```text
-互联网
-├── admin.example.com:443
-└── api.example.com:443
-          ↓
-云安全组和 UFW
-          ↓
-宝塔管理的宿主机 Nginx
-├── 127.0.0.1:3000 -> Next.js 容器
-└── 127.0.0.1:3001 -> Express 容器
-                          ↓
-                 postgres:5432（PostgreSQL 容器）
-                          ↓
-                     PostgreSQL 数据卷
-```
+页面能打开，只证明取页面的路径可用。如果文章列表加载失败，先看浏览器实际请求的 API 地址、状态码和响应，再查对应的代理与容器日志。
 
 公网只需要 80、443 和受限的管理入口。应用端口和数据库端口留在服务器内部。
 
@@ -52,7 +43,7 @@
 
 ---
 
-## 有些变量上车前就要写好
+## 环境变量：构建时写入还是运行时读取
 
 当前 Express 运行时读取：
 
@@ -61,27 +52,38 @@
 - `NODE_ENV`：生产环境设为 `production`，当前项目据此设置 Cookie 的 `Secure`。
 - `ADMIN_WEB_ORIGIN`：允许访问管理 API 的管理端来源。
 
-Next.js 浏览器端公开变量常在构建时写入静态资源，例如：
+管理端在构建时传入两个浏览器可见的变量：
 
-```text
-NEXT_PUBLIC_API_BASE_URL
-```
+| 变量 | 用途 |
+|---|---|
+| `NEXT_PUBLIC_API_BASE_URL` | 浏览器请求 MiniCMS API 的地址 |
+| `NEXT_PUBLIC_UPLOAD_URL` | 编辑文章时上传图片的地址 |
 
-这个值会进入浏览器端构建结果。改变正式 API 地址后，需要重新构建管理端；只改容器启动时的变量，不会改写已经生成的代码。
+这两个值进入浏览器端构建结果。改地址后要重新构建并发布管理端镜像。只改服务器上的 `.env` 或重启旧容器，浏览器代码仍会使用旧值。公开变量里不要放密钥。
 
 真实 `.env` 不进入 Git。`.env.example` 只保留字段名和非敏感示例。
 
 ---
 
-## 数据库醒了，不代表表结构已经就位
+## 数据库就绪、迁移和 API 启动的顺序
 
-```text
-PostgreSQL 容器启动
--> 数据库进程可以接受连接
+容器处于 `running`，只说明进程已经启动。PostgreSQL 可能还在初始化。MiniCMS 的 `deploy/docker-compose.yml` 用下面的顺序启动 API：
 
-prisma migrate deploy
--> 按仓库中已有迁移更新生产表结构
+```mermaid
+flowchart TD
+    P["启动 PostgreSQL 容器"] --> H{"pg_isready 检查通过？"}
+    H -->|尚未通过| W["等待重试，持续失败查数据库日志"]
+    H -->|healthy| C["启动 API 容器"]
+    C --> M["执行 npm run db:migrate:deploy"]
+    M --> Q{"迁移命令成功？"}
+    Q -->|否| L["本次不启动 Express，查 API 日志"]
+    Q -->|是| S["执行 npm run start，启动 Express"]
+    S --> T["请求公开文章接口，验证数据库读取"]
 ```
+
+`depends_on` 中的 `service_healthy` 让 Compose 等数据库通过健康检查。API 容器的启动命令是 `npm run db:migrate:deploy && npm run start`。前半段通过 `prisma migrate deploy` 应用已有迁移，`&&` 表示成功后才继续。没有待执行迁移也可以成功。[Compose 启动顺序](https://docs.docker.com/compose/how-tos/startup-order/)
+
+管理端只依赖 API 容器已启动，没有等待 Express 就绪的健康检查。所以即使三个容器都在运行，也要实际请求接口。
 
 生产环境不使用 `prisma migrate dev` 创建临时迁移。修改结构前先确认备份，迁移成功也不代表业务数据已经验证。
 
@@ -95,7 +97,7 @@ Express 继续负责登录验证、业务处理和数据库读写。排错时可
 
 ---
 
-## 面板给你按钮，但运行关系仍要留在代码里
+## 宝塔、Nginx 和 Compose 各管什么
 
 按第 20A 章的部署方式，Compose 用文件和命令启动应用，宝塔提供：
 
@@ -110,7 +112,7 @@ Nginx 网站、反向代理和 HTTPS
 
 ---
 
-## 上线不等于故事结束
+## 上线后怎样验证服务、业务和备份
 
 先在服务器内部请求已有的公开文章接口：
 
@@ -135,34 +137,18 @@ curl -i http://127.0.0.1:3001/api/public/articles
 
 ---
 
-## 第一次搬家与以后换家具
+## 首次部署与更新有什么不同
 
-首次部署：
+**首次部署**按[后端 20A](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md)进行：
 
-```text
-确认服务器架构、资源和域名
--> Mac 构建、验证并上传镜像
--> 准备服务器上的 Docker 与面板
--> 上传运行配置，填写正式环境变量
--> 拉取镜像并启动数据库
--> 应用迁移
--> 启动应用
--> 配置反向代理和 HTTPS
--> 外部验证
--> 配置备份并做恢复测试
-```
+1. 确认服务器架构、资源和域名。在 Mac 构建两个应用镜像，准备同架构的 PostgreSQL 镜像，验证后通过公网上传阿里云 ACR。
+2. 在宝塔上传运行配置。服务器上的 `.env` 使用 ACR 的 VPC 地址，同地域 ECS 通过内网拉取三个镜像。
+3. 用 Compose 启动服务。API 按上图执行迁移，随后启动 Express。确认接口能查询数据库，再创建管理员账号。
+4. 配置 Nginx 和 HTTPS，从浏览器验证登录、保存和读取。配置数据库备份，做一次恢复测试。
 
-更新：
+**更新应用**时，先确认变更和数据库兼容性。Mac 构建并上传两个应用的新版本，PostgreSQL 镜像版本单独管理。服务器先备份数据，再更新镜像标签，拉取新镜像。
 
-```text
-确认版本和变更
--> Mac 构建、验证并上传新标签
--> 服务器备份数据
--> 修改镜像标签并拉取新版
--> 应用迁移
--> 替换容器
--> 检查接口、日志和业务链路
-```
+`docker compose up -d` 会替换需要更新的容器。**新 API 容器启动 → 运行迁移 → 启动 Express**。如果只有管理端被替换，API 容器没有重新启动，就不会因此再执行它的启动命令。最后检查日志、接口和本次修改涉及的业务。
 
 回滚代码不一定能回滚数据库结构。发布前要判断迁移是否向后兼容。
 
@@ -175,14 +161,14 @@ curl -i http://127.0.0.1:3001/api/public/articles
 ```text
 HTTPS 请求怎样从 443 到达 Next.js 或 Express？
 Express 为什么用 postgres:5432，而不是 localhost？
-哪个变量必须在 Next.js 构建前确定？
+哪些公开变量必须在 Next.js 构建前确定？
 数据库启动、迁移、备份和恢复分别发生什么？
 如果页面突然打不开，去哪里看第一条线索？
 ```
 
 能把这段故事讲顺，进入面板实操后就不会只剩下一串点击；你会知道一套 Web 应用为什么能在线上活着。
 
-## 从发射架走到真的上线
+## 接下来去哪里完成部署
 
 这套 Linux 路线的完成标准是：你能看懂服务器环境，并能判断一次部署中的文件、用户、进程、端口、容器与网络分别出了什么问题。
 

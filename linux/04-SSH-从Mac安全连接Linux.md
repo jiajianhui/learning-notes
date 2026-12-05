@@ -8,7 +8,7 @@ ssh linux-learning
 
 IP、用户名、端口可以保存在 `~/.ssh/config` 中；使用哪把私钥，也可以由配置或客户端的默认规则决定。命令变短了，连接和身份认证的步骤仍然存在。
 
-如果你现在已经可以输入 `ssh aliyun` 进入服务器，这一站的最终结果其实已经有了。后文出现 `linux-learning` 时，直接换成你现有的 `aliyun` 即可，不需要为了跟文档同名而重配一次。
+如果你现在已经可以输入 `ssh aliyun` 进入服务器，这一站的最终结果其实已经有了。后文出现 `linux-learning` 时，直接换成你现有的 `aliyun` 即可，不需要为了跟文档同名而重配一次。先确认这台机器是否已有网站或宝塔。已有业务时，跳过创建实例和修改安全组的步骤，第 08 章也只核对现有规则。后续 APT 和 UFW 的练习以 Ubuntu 为前提。
 
 `~/.ssh` 是 Mac 当前用户保存 SSH 配置、密钥和主机记录的目录；`~/.ssh/config` 才是其中通常用来保存 `aliyun` 这类主机别名的配置文件。先读懂现有内容，不覆盖它。
 
@@ -67,14 +67,20 @@ Mac 上的 ssh 客户端
 
 下面以普通的公钥认证为例。数字签名可以先理解为：客户端用私钥为本次连接生成一份证明，服务器用配对的公钥检查这份证明是否有效。
 
-```text
-在 Mac 执行 ssh aliyun
--> 客户端读取配置，确定服务器地址、端口和登录用户
--> 连接服务器的 sshd，核对服务器主机密钥与 known_hosts 记录
--> 客户端提供准备使用的公钥，服务器检查它是否获准登录这个用户
--> 客户端用对应私钥为本次认证数据生成数字签名
--> 服务器用公钥验证签名，确认客户端确实持有对应私钥
--> 认证及其他登录策略通过，进入该用户的远程 Shell
+```mermaid
+sequenceDiagram
+    participant M as Mac 上的 ssh
+    participant S as 服务器上的 sshd
+    M->>M: 读取 aliyun 的地址、端口和用户
+    M->>S: 建立连接
+    S-->>M: 出示主机密钥并证明持有配套私钥
+    M->>M: 核对 known_hosts 或首次核对指纹
+    M->>S: 申请用这把公钥登录目标账号
+    S->>S: 检查该账号是否授权了这把公钥
+    S-->>M: 可以使用这把公钥
+    M->>S: 发送用私钥为本次认证生成的签名
+    S->>S: 验证签名和登录策略
+    S-->>M: 登录成功，打开远程 Shell
 ```
 
 **公钥获得授权，只说明这把钥匙可以登录；签名验证通过，才证明连接方持有对应私钥。** 服务器不会打开你 Mac 上的私钥文件，私钥也不会随连接发送给服务器。服务器通常在目标用户的 `~/.ssh/authorized_keys` 中查找授权公钥：登录 `root` 时，一般对应 `/root/.ssh/authorized_keys`。
@@ -119,6 +125,7 @@ ssh -G aliyun | grep -E '^(hostname|user|port|identityfile) '
 在 Mac 创建一把兼容阿里云 ECS 公钥导入的 RSA 密钥：
 
 ```bash
+mkdir -p ~/.ssh
 ssh-keygen -t rsa -b 4096 -C "linux learning server" -f ~/.ssh/id_rsa_linux_learning
 ```
 
@@ -257,11 +264,11 @@ ssh linux-learning
 
 公开仓库使用 HTTPS 地址克隆时无需 SSH 密钥；私有仓库的部署密钥配置见 [GitHub 部署密钥说明](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys#deploy-keys)。
 
-当前 Mini CMS 的 [20A 第 5 步](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md#第-5-步把运行配置放到服务器)采用本地制作镜像的路线：Mac 用 `scp` 把运行配置传到服务器，服务器从 Docker Hub 下载镜像。`scp` 复用第一条 SSH 连接，不需要再配置服务器访问 GitHub 的部署密钥。
+当前 Mini CMS 的 [20A 第 5 步](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md#第-5-步把运行配置放到服务器)使用宝塔上传 `docker-compose.yml` 和 `.env`。应用镜像在 Mac 上构建并上传到阿里云容器镜像服务（ACR），同地域的 ECS 通过专有网络（VPC）拉取镜像。服务器不需要从 GitHub 拉代码，也就不需要部署密钥。下面的 `scp` 练习单独演示怎样通过 SSH 传文件。
 
 ---
 
-## 钥匙插进去却打不开门
+## SSH 登录失败时怎样看连接日志
 
 ```bash
 ssh -v linux-learning
@@ -297,26 +304,26 @@ sftp linux-learning
 
 ---
 
-## 彩蛋：挖一条只有你能走的隧道
+## SSH 隧道：从 Mac 访问服务器的本机端口
 
 第 06 章会让服务器上的小网页只监听 `127.0.0.1:8000`。到时在 Mac 新开一个终端执行：
 
 ```bash
-ssh -N -L 8080:127.0.0.1:8000 linux-learning
+ssh -N -L 127.0.0.1:8080:127.0.0.1:8000 linux-learning
 ```
 
 `-N` 表示不打开远程 Shell，只维持这条端口转发。命令会一直占住当前终端，按 `Control-C` 才结束隧道。
 
-Mac 访问：
+`-L` 后第一个 `127.0.0.1:8080` 是 Mac 的监听入口，第二个 `127.0.0.1:8000` 是服务器要连接的目标。在 Mac 另开一个本地终端访问：
 
 ```bash
-curl http://localhost:8080
+curl http://127.0.0.1:8080
 ```
 
 数据流：
 
 ```text
-Mac localhost:8080
+Mac 127.0.0.1:8080
 -> SSH 加密连接
 -> 服务器 127.0.0.1:8000
 ```

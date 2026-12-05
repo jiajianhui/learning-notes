@@ -27,17 +27,17 @@ docker compose version
 
 等 Mini CMS 进入真实部署阶段，后端第 20A 章会在已有宝塔服务器运行 Docker Compose，第 20B 章再讲新服务器的 1Panel 路线。届时可以在服务器重复本章的 Nginx 实验；容器、镜像和端口映射的含义不会改变，只是少了一层 Docker Desktop 维护的隐藏 Linux 虚拟机。
 
-## 套娃里还有五件道具
+## 镜像、容器、卷、网络与 Compose
 
 | 对象 | 作用 |
 |---|---|
 | Image | 创建容器的只读模板 |
 | Container | 从镜像启动的隔离进程 |
 | Volume | 独立于容器生命周期保存数据 |
-| Network | 让容器按服务名互相通信 |
+| Network | 同一 Compose 网络内的容器可以通过服务名互相通信 |
 | Compose | 用一份配置组织多个服务 |
 
-容器删除后，容器可写层中的数据可能消失；数据库必须使用明确的持久卷和备份。
+删除容器会一并删除它的可写层。MiniCMS 用命名卷保存数据库文件，另外做备份。
 
 ---
 
@@ -58,7 +58,7 @@ ports:
 容器端口
 ```
 
-表示只有主机自己能通过 5432 进入 PostgreSQL 容器。
+这个映射把宿主机入口绑定到 IPv4 回环地址。它约束的是从宿主机端口进入的路径，同一 Compose 网络里的 API 还可以直接连接数据库容器。
 
 ```yaml
 ports:
@@ -73,32 +73,27 @@ ports:
 
 ## 两个容器都说 localhost，指的却不是对方
 
-假设 Compose 有：
+MiniCMS 的 Compose 配置里，`api` 和 `postgres` 是同一网络里的两个服务。从哪儿发起连接，决定了数据库地址怎么写。
 
-```yaml
-services:
-  api:
-  postgres:
+```mermaid
+flowchart TD
+    H["宿主机上的数据库客户端"] --> L["宿主机 127.0.0.1:5432"]
+    L -->|Docker 端口映射| P["PostgreSQL 容器的 5432"]
+    A["API 容器中的 Express"] --> N["Compose 网络中的 postgres:5432"]
+    N -->|按服务名直接连接| P
 ```
 
-在 `api` 容器中：
-
-```text
-localhost -> api 容器自己
-postgres:5432 -> 名为 postgres 的数据库服务
-```
-
-所以数据库地址通常是：
+在 `api` 里，`localhost` 指 API 容器自己。`DATABASE_URL` 中的主机名要写成 `postgres`，例如：
 
 ```text
 postgresql://user:password@postgres:5432/database
 ```
 
-不是 `localhost:5432`。
+试着只改图上的一个数字。如果宿主机映射改成 `127.0.0.1:15432:5432`，宿主机客户端要改用 `15432`。API 仍然连接 `postgres:5432`，因为它没有经过宿主机入口。
 
 ---
 
-## 用 Compose 给全家拍一张合照
+## Compose 怎样组织三个服务
 
 ```text
 Next.js 容器
@@ -119,7 +114,7 @@ Compose 可以统一声明：
 
 ---
 
-## 让 Nginx 从套娃里探个头
+## 练习：从 Mac 的 8080 访问容器的 80
 
 ```bash
 docker run --rm -d --name linux-port-demo -p 127.0.0.1:8080:80 nginx
@@ -140,19 +135,19 @@ curl 访问主机 127.0.0.1:8080
 
 ---
 
-## 别急着删，先用手电筒照一圈
+## 查看映射，再停止练习容器
 
 ```bash
 docker ps
 docker images
 docker volume ls
 docker network ls
-docker inspect linux-port-demo
+docker port linux-port-demo
 docker stop linux-port-demo
 docker ps -a --filter name=linux-port-demo
 ```
 
-先观察状态，再停止。因为启动时使用了 `--rm`，`docker stop` 后练习容器会被删除，最后一条命令不应该再找到它。
+`docker port` 应显示 `80/tcp -> 127.0.0.1:8080`。先核对这条映射，再停止。因为启动时使用了 `--rm`，`docker stop` 后练习容器会被删除，最后一条命令不应该再找到它。
 
 等真实项目目录中已经有 `compose.yaml` 或 `docker-compose.yml`，才在那个目录执行：
 

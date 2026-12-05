@@ -20,6 +20,24 @@
 
 共同的基础是：**后台服务保管终端进程，客户端可以离开再连接。** 工作持续运行依赖任务所在机器和后台服务继续运行；重启后重新创建布局、恢复 Agent 对话，是需要另外确认的能力。tmux 的基础机制与实操见[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md)。
 
+## 如果你更关心布局，看看 Zellij
+
+Zellij 与 tmux 解决相近问题，但更强调开箱可见的界面、布局、插件和现代交互。
+
+当前值得知道的差异：
+
+| 角度 | tmux | Zellij |
+|---|---|---|
+| 第一印象 | 朴素，很多能力藏在快捷键和命令里 | 状态栏会提示常用操作 |
+| 服务器普及度 | 很高，资料和系统包丰富 | 较新，需要额外确认安装方式和版本 |
+| 配置与布局 | `.tmux.conf` 和命令 | KDL 配置、Layout 和插件 |
+| Session 恢复 | 运行中的 tmux server 保存现场 | 还可序列化已退出 Session 的布局和命令 |
+| Web 访问 | 本身不提供 | 当前版本提供可选 Web Client |
+
+Zellij 的 Session Resurrection 不等于让进程穿越服务器重启。它保存布局与命令，之后重新创建现场；默认会先等待你确认，再重新执行发现的命令。
+
+Zellij 的 Web Client 也不是第一轮服务器练习的公网入口。它默认关闭，并涉及认证、HTTPS 和新的攻击面。现在继续通过 SSH 使用 tmux 即可。
+
 ## Herdr：管理多个 Agent 的终端工作区
 
 Herdr 官方把自己称为 terminal workspace manager。它自己的后台 Server 保管真实终端进程，Client 在终端 App 中显示工作区，离开客户端后，Pane 与 Agent 仍由后台服务管理。
@@ -88,7 +106,7 @@ Rex 基于 libghostty 提供终端界面。Mac 客户端自带本机服务端，
    watch -n 1 'date; echo; hostname; echo; whoami'
    ```
 
-4. **退出 Mac 上的 Rex App，稍后重新打开，选回同一主机下刚才的会话。** 此时应能看到秒针仍在刷新。也可以合上 Mac，用 iPhone 上的 Rex 接手。手机需要能通过 SSH 登录同一台服务器、使用同一用户；在手机上填写实际主机地址和端口，并为手机的 SSH 密钥配置登录权限。Mac 上的 `aliyun` 别名只保存在 Mac 的 SSH 配置中。[iPhone 的 SSH 密钥设置](https://www.superlogical.com/rex/docs/reference/ios-settings)
+4. **退出 Mac 上的 Rex App，稍后重新打开，选回同一主机下刚才的会话。** 此时应能看到秒针仍在刷新。也可以合上 Mac，用 iPhone 上的 Rex 接手。手机换用蜂窝网络时，出口 IP 可能不在安全组允许的范围内。先用获准的网络测试，不要为重连而公开 SSH 端口。手机需要能通过 SSH 登录同一台服务器、使用同一用户；在手机上填写实际主机地址和端口，并为手机的 SSH 密钥配置登录权限。Mac 上的 `aliyun` 别名只保存在 Mac 的 SSH 配置中。[iPhone 的 SSH 密钥设置](https://www.superlogical.com/rex/docs/reference/ios-settings)
 
 5. **验证接回的是原来的 Shell。** 在接手的设备上按 `Ctrl+C` 停下秒针，再执行 `echo "$(hostname) PID=$$"`。机器名和进程号应与第 3 步一致。如果当时运行的是还在等待输入的 Coding Agent，这时也能在原来的终端继续回答它。
 
