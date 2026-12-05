@@ -82,14 +82,23 @@ Docker 镜像也有架构。Apple Silicon 上偶尔看到 `linux/amd64` 警告�
 | 云服务器 / 虚拟机 | 一整台虚拟计算机 | 有自己的操作系统内核 | 学完整 Linux、运行长期服务 |
 | Docker 容器 | 应用进程和它需要的文件 | 通常共享 Linux 主机内核 | 固定依赖、隔离应用、快速部署 |
 
-在 macOS 上运行 Linux 容器时，Docker Desktop 会先维护一台隐藏的 Linux 虚拟机，容器再运行在其中。
+同样是 PostgreSQL 容器，在 Mac 和 Ubuntu ECS 上分别用谁的内核？看图时先看外框，它表示运行环境。再沿着箭头，找容器共享的内核。
 
-```text
-Mac 硬件
--> macOS
--> Docker Desktop 管理的 Linux 虚拟机
--> PostgreSQL 容器
+```mermaid
+flowchart TD
+    subgraph MAC["Mac · macOS"]
+        subgraph VM["Docker Desktop 管理的 Linux 虚拟机"]
+            direction TB
+            MC["PostgreSQL 容器"] -->|共享| MK["虚拟机的 Linux 内核"]
+        end
+    end
+    subgraph ECS["ECS 虚拟机 · Ubuntu"]
+        direction TB
+        EC["PostgreSQL 容器"] -->|共享| EK["Ubuntu 的 Linux 内核"]
+    end
 ```
+
+**为什么 Mac 上多了一层虚拟机？** macOS 自身没有 Linux 内核。Docker Desktop 在 Mac 上启动 Linux 虚拟机，让 Linux 容器共享虚拟机的内核。图中的 ECS 本身就是一台运行 Ubuntu 的虚拟机，已经有 Linux 内核。
 
 ---
 
@@ -120,6 +129,8 @@ uname -m
 cat /etc/os-release
 hostname
 ```
+
+对照上图看 `uname -a` 的第一个词。在 Mac 上是 `Darwin`，在 Ubuntu 容器里是 `Linux`。容器里的 `/etc/os-release` 显示 `Ubuntu`，说的是镜像提供的发行版环境。把容器换成别的 Linux 发行版，仍可以共享同一个虚拟机内核。
 
 Mac 没有 `/etc/os-release` 是正常差异，不要为了让两边命令完全一致而修改系统。
 

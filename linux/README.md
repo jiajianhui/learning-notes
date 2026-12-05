@@ -20,11 +20,14 @@
 
 | 当前疑惑 | 阅读位置 |
 |---|---|
+| PostgreSQL 容器在 Mac 和 ECS 上分别共享谁的内核 | [01：运行环境对照图](./01-Linux大图景-云服务器发行版与Mac.md#再拆一层虚拟机和容器) |
+| SSH 登录前后，同一个窗口里的命令在哪里执行 | [02：三次 hostname 的往返时序图](./02-终端生态-Ghostty-Shell与CLI怎样配合.md#ssh-会把本地世界接到远端世界) |
+| CLI 返回 `1`，怎样区分 HTTP 错误和连接失败 | [03：sitecheck 分支图](./03-命令行基础-从macOS终端到Linux.md#sitecheck-怎样决定输出和退出码) |
 | `ssh aliyun` 怎样完成登录，密钥放哪里；服务器怎样访问 GitHub | [04：SSH 配置与认证](./04-SSH-从Mac安全连接Linux.md#一次-ssh-密钥登录怎样完成) |
 | 遇到 `Permission denied`，怎样判断谁缺了什么权限 | [05：复现拒绝写入](./05-文件系统用户权限与软件安装.md#亲手复现一次-permission-denied) · [文件权限判断图](./05-文件系统用户权限与软件安装.md#再遇到-permission-denied) |
 | OpenSSL 和 npm 包分别安装在哪里 | [05：系统依赖与项目依赖](./05-文件系统用户权限与软件安装.md#系统依赖与-npm-依赖分别装在哪里) |
 | Mac 打不开网页，服务器上的服务还在吗 | [06：两条访问路径](./06-进程服务日志与端口.md#先认清两条访问路径) · [排错判断图](./06-进程服务日志与端口.md#网页打不开下一步查什么) |
-| SSH 断开后，任务和网站会怎样 | [07：会话与服务管理](./07-SSH断了工作还在-tmux与Zellij.md#sshtmux-和服务管理各管多久) |
+| SSH 断开后，任务和网站会怎样 | [07：tmux 重连时序图](./07-SSH断了工作还在-tmux与Zellij.md#重连时哪些进程还在) · [会话与服务管理](./07-SSH断了工作还在-tmux与Zellij.md#sshtmux-和服务管理各管多久) |
 | 已有网站要不要启用 UFW？HTTPS 请求怎么到达 API | [08：防火墙操作范围](./08-云服务器网络安全组与防火墙.md#ufw先分清已有服务器和新学习机) · [HTTPS 请求时序图](./08-云服务器网络安全组与防火墙.md#一次-https-请求怎样到达-express) |
 | 宿主机和 API 容器为什么使用不同的数据库地址 | [09：两条数据库连接路径](./09-Docker与Linux-容器不是云服务器.md#两个容器都说-localhost指的却不是对方) |
 | 管理页面能打开，为什么文章列表还可能加载失败 | [10：请求分流图](./10-Nodejs-Nextjs-PostgreSQL怎样运行在线上.md#两个域名怎样把请求送到不同容器) · [数据库与 API 启动图](./10-Nodejs-Nextjs-PostgreSQL怎样运行在线上.md#数据库就绪迁移和-api-启动的顺序) |
@@ -119,11 +122,10 @@
 
 去看 Omacom 的 1000 万美元要推动什么，再碰 Arch、Hyprland、键盘工作流和 dotfiles。它讨论的是个人桌面选择，不是管理服务器的前置课程。
 
-**附录 B · Herdr、Superlogical 与未来的工作 Session**
+**附录 B · 持久终端会话比较与 Rex 远程重连实操**
 
-[tmux、Herdr 与 Rex 怎样保留和管理终端现场](./附录B-Superlogical与持久工作会话.md)
-
-先用第 07 章的 tmux 练习理解会话怎样保留。需要集中查看多个 Agent 的状态时可以试 Herdr。Rex 已于 [2026 年 12 月 3 日公开发布](https://www.superlogical.com/updates/rex-available-to-everyone)，可以跟着附录[从 Mac 连接阿里云上的 Rex Server，断开后再接回同一会话](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)，也可以用 iPhone 接手。
+- [比较 tmux、Zellij、Herdr 与 Rex](./附录B-Superlogical与持久工作会话.md)，了解它们怎样保留会话、组织分屏或显示 Agent 状态。
+- [直接练 Rex 远程重连](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)。从 Mac 连接阿里云上的 Rex Server，沿用第 07 章的秒针实验，退出再接回，核对主机名和 Shell 进程号。用 iPhone 接手是可选步骤。
 
 ---
 

@@ -68,9 +68,10 @@ Session：一次工作现场
 
 ## 启动一只不停走动的秒针
 
-在 tmux 中运行：
+在 tmux 的 Pane 里先记下主机名和当前 Shell 的进程号（`$$`），再启动秒针：
 
 ```bash
+echo "$(hostname) PID=$$"
 watch -n 1 'date; echo; hostname; echo; whoami'
 ```
 
@@ -108,23 +109,41 @@ tmux ls
 tmux attach -t playground
 ```
 
-如果秒针仍在更新，实验成功：
+### 重连时，哪些进程还在？
 
-```text
-旧 SSH 连接已经结束
--> tmux server 仍在 Linux 服务器运行
--> playground Session 仍然存在
--> watch 进程也仍在其中运行
--> 新 SSH 连接重新 Attach 到同一现场
+如果秒针仍在更新，沿着下图从上往下看。留意两次登录之间，Mac 已经断开，服务器上的 `watch` 仍在运行。
+
+```mermaid
+sequenceDiagram
+    participant M as Mac
+    participant S as SSH 登录 Shell
+    participant T as 远端 tmux
+    participant W as Pane 内的 watch
+    M->>S: 第一次 SSH 登录
+    S->>T: 新建并进入 playground
+    T->>W: 在 Pane 的 Shell 中启动秒针
+    M->>T: Control-b，再按 d（Detach）
+    T-->>S: 回到登录 Shell
+    M->>S: exit，结束第一次连接
+    Note over T,W: 会话保留，watch 继续刷新
+    M->>S: 再次登录，得到新的 Shell
+    S->>T: attach 到 playground
+    T-->>M: 显示原来 Pane 中的秒针
 ```
+
+`Detach` 后还有 SSH 连接，你回到的是 **tmux 外面的登录 Shell**。在这里执行 `exit` 才会断开 SSH。重新登录后，`attach` 接回原来的 Pane，不需要再启动一次 `watch`。
 
 ## 收好实验现场
 
-回到 `watch` 后按 `Control-C` 停止它，再输入：
+在接回的 Pane 里按 `Control-C` 停止 `watch`，再执行：
 
 ```bash
-exit
+echo "$(hostname) PID=$$"
 ```
+
+主机名和进程号应与启动秒针前一致。这个 PID 属于 **Pane 里的 Shell**。外面的登录 Shell 换了，里面的 Shell 还在。
+
+现在在 Pane 里输入 `exit`，结束的是这个 Shell。
 
 最后一个 Pane 关闭后，这个 Session 也会结束。确认：
 
@@ -203,16 +222,24 @@ tmux 能熬过 SSH 断线，但熬不过服务器关机、tmux 进程退出或�
 
 GUI 适合浏览文件和审查改动。下面用 tmux 的分屏保留几条持续运行的命令，方便把请求结果和同一时间的日志放在一起看。
 
-以后 Mini CMS 已按第 20A 章用 Docker Compose 运行时，假设 API 偶尔请求失败。在服务器进入 `/opt/mini-cms/deploy`，这里存放 `docker-compose.yml` 和 `.env`，下面的命令就可以直接使用 `docker compose`。可以把临时排错 Session 组织成：
+MiniCMS 按第 20A 章部署后，如果 API 偶尔失败，可以在服务器上开一个名为 `minicms-debug` 的 tmux 会话。目标是把三个 Pane 摆成下面这样。图里的名字表示用途，不需要给 Pane 改名。
 
 ```text
-minicms-debug
-├── logs：持续观察 API 日志
-├── check：每两秒请求一次公开文章接口
-└── agent：交互式 Coding Agent 或普通 Shell
+┌─────────────────┬─────────────────┐
+│                 │ check           │
+│ logs            │ watch + curl    │
+│ API logs        ├─────────────────┤
+│                 │ agent           │
+│                 │ Shell           │
+└─────────────────┴─────────────────┘
 ```
 
-想跟着摆出这三个 Pane，先在服务器执行 `cd /opt/mini-cms/deploy`，再执行 `tmux new -s minicms-debug`。按 `Control-b`，松开再按 `%` 左右分屏。在右侧按 `Control-b`，松开再按 `"` 上下分屏。按 `Control-b`，松开再按方向键切换，左侧看日志，右上检查接口，右下保留普通 Shell。各 Pane 运行 Compose 命令前用 `pwd` 确认目录。
+1. 在服务器的普通登录 Shell 里执行 `cd /opt/mini-cms/deploy`，再执行 `tmux new -s minicms-debug`。
+2. 按 `Control-b`，松开再按 `%`，分成左右两格。
+3. 确认光标在右格（需要时按 `Control-b`，松开再按 `→`），按 `Control-b`，松开再按 `"`。只有右格分成上下两格，左格仍占整列。
+4. 按 `Control-b`，松开再按方向键切换 Pane。左边看日志，右上请求接口，右下用普通 Shell 排查，也可以按需运行 Agent。
+
+在要运行 Compose 命令的 Pane 里先用 `pwd` 确认目录。若不在 `/opt/mini-cms/deploy`，先切过去，`docker-compose.yml` 和 `.env` 都在这里。
 
 `logs` Pane 持续显示新日志：
 

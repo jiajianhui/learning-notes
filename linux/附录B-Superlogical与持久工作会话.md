@@ -88,6 +88,18 @@ Rex 基于 libghostty 提供终端界面。Mac 客户端自带本机服务端，
 
 沿用第 04 章已经能登录的 Ubuntu 学习服务器。下面用 `aliyun` 表示 Mac 上的 SSH 别名，如果你保存的是 `linux-learning`，在 Mac 端换成自己的别名即可。
 
+先看接手时换了什么。Mac 和 iPhone 各自通过 SSH 登录同一台 Ubuntu，使用同一个 Linux 账号。两条连接都能选回服务器上原来的 Rex 会话。
+
+```mermaid
+flowchart TD
+    M["Mac 上的 Rex"] -->|SSH：先连接| R
+    I["iPhone 上的 Rex（可选）"] -->|SSH：稍后接手| R
+    R["Ubuntu 上的 Rex Server"] --> S["同一用户的同一个会话"]
+    S --> P["原来的 Shell 和 watch"]
+```
+
+**Mac 合盖后，手机需要连接 Mac 吗？** 不需要。手机通过自己的 SSH 连接访问 Ubuntu。需要保证网络和账号允许登录，远端 Rex Server 和会话也仍在运行。接手时选回已有会话，任务始终在 Ubuntu 上运行。只用 Mac 退出再重连，也能完成下面的验证。
+
 1. **在 Mac 安装 Rex App，再从原来的终端登录服务器。** 执行 `ssh aliyun`，用 `hostname` 和 `whoami` 记下远端机器名和登录用户。后面用同一用户接回会话。[Mac 客户端下载](https://www.superlogical.com/rex)
 
 2. **在 Ubuntu 安装 Rex，并为当前用户启用个人服务。** 第一条命令使用官方稳定版安装源，第二条以当前登录用户执行，使 Ubuntu 在该用户退出登录后仍能保留个人服务。[Linux 安装说明](https://www.superlogical.com/rex/docs/linux/installation)

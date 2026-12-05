@@ -176,25 +176,41 @@ uname -s
 
 ## SSH 会把本地世界接到远端世界
 
-真正连接服务器时，关系更像这样：
+同一个 Mac 终端窗口里，连续三次运行 `hostname`，为什么中间一次会显示服务器的名字？
 
-```text
-Mac
-└── Ghostty：显示窗口
-    └── zsh：读取本地命令
-        └── ssh：建立加密连接
-                ↓
-Linux Server
-└── sshd：接住连接并验证身份
-    └── bash：提供远程 Shell
-        ├── journalctl
-        ├── docker
-        └── tmux / Herdr，可选，通常二选一
+```mermaid
+sequenceDiagram
+    participant G as Mac 终端窗口
+    participant Z as Mac 上的 zsh
+    participant C as Mac 上的 ssh
+    participant B as Ubuntu 上的 bash
+    G->>Z: ① 输入 hostname
+    Z-->>G: 显示 Mac 主机名
+    G->>Z: 输入 ssh linux-learning
+    Z->>C: 启动 SSH 客户端
+    C->>B: 经 sshd 登录，打开远程 Shell
+    G->>C: ② 输入 hostname
+    C->>B: 转发输入
+    B-->>C: 返回服务器主机名
+    C-->>G: 在原窗口显示
+    G->>C: 输入 exit
+    C->>B: 结束远程 Shell
+    C-->>Z: SSH 连接结束，返回本地 Shell
+    G->>Z: ③ 输入 hostname
+    Z-->>G: 再次显示 Mac 主机名
 ```
 
-SSH 以后输入的 `pwd`、`ls` 和 `docker` 在远程 Linux 执行，但输出仍沿着 SSH 回到 Mac，由 Ghostty 显示。
+**窗口一直在 Mac 上。** 第 ①、③ 次由本地 zsh 启动 `hostname`。第 ② 次，本地 zsh 正等着 `ssh` 结束，输入通过 SSH 到达服务器，由远端 bash 启动 `hostname`。服务器的输出沿原连接回到这个窗口。
 
-这也解释了为什么 `localhost` 会变化：命令在哪台机器或哪个容器执行，`localhost` 就指向谁自己。
+还没配置 SSH，先看图，完成[第 04 章](./04-SSH-从Mac安全连接Linux.md)后再试。已经能登录的，在同一个终端按顺序操作：
+
+1. 在 Mac 执行 `hostname`，记下名字。
+2. 执行 `ssh linux-learning` 或已有的 `ssh aliyun`。等登录成功，再执行 `hostname`。
+3. 执行 `exit`。等回到本地提示符，再执行 `hostname`。结果应和第一次相同。
+
+如果两台机器恰好同名，在每一步再执行 `uname -s`，预期依次是 `Darwin → Linux → Darwin`。
+
+把第 ② 次的命令换成 `curl http://localhost:8000`，请求会发到哪里？它会找 Ubuntu 服务器自己的 8000 端口。判断 `localhost` 指向谁，先看 `curl` 在哪里运行。
 
 ## Ghostty 分屏和 tmux 分屏看起来像，命却不一样
 

@@ -45,9 +45,9 @@ mv notes/first-note-copy.txt notes/renamed-note.txt
 ```bash
 printf "linux\nssh\nnode\nlinux\n" > topics.txt
 cat topics.txt
+sort topics.txt
 sort topics.txt | uniq -c
 wc -l topics.txt
-printf "postgresql\n" >> topics.txt
 ```
 
 分别表示：
@@ -56,16 +56,27 @@ printf "postgresql\n" >> topics.txt
 |---|---|
 | `>` | 把输出覆盖写入文件 |
 | `>>` | 把输出追加到文件末尾 |
-| `|` | 把左边程序的输出交给右边程序 |
+| `\|` | 把左边程序的输出交给右边程序 |
 
-`sort topics.txt | uniq -c` 的数据流是：
+对照三条命令的输出。每一列从上往下读，忽略计数前面的空格。
 
-```text
-topics.txt
--> sort 输出排序结果
--> uniq -c 统计连续重复行
--> 终端显示结果
+| `cat topics.txt` | `sort topics.txt` | `sort topics.txt \| uniq -c` |
+|---|---|---|
+| `linux` | `linux` | `2 linux` |
+| `ssh` | `linux` | `1 node` |
+| `node` | `node` | `1 ssh` |
+| `linux` | `ssh` | |
+
+`uniq -c` 只合并相邻的重复行。试着直接执行 `uniq -c topics.txt`，两行 `linux` 会分开计数。加上管道后，`uniq` 读到的是 `sort` 排好的输出。原文件顺序没变，`wc -l` 仍数出 4 行。
+
+现在追加一行，再数一次：
+
+```bash
+printf "postgresql\n" >> topics.txt
+wc -l topics.txt
 ```
+
+这次是 5 行。如果把 `>>` 写成 `>`，原来的四行会被覆盖。
 
 ---
 
@@ -135,10 +146,19 @@ env | sort | less
 在 Mac 的第一个终端运行 `node -v`。后面的 CLI 需要内置 `fetch`，可以沿用 MiniCMS 使用的 Node.js 24。然后启动服务：
 
 ```bash
-node -e 'require("http").createServer((request, response) => response.end("hello from 8000\n")).listen(8000, "127.0.0.1")'
+node -e '
+require("http").createServer((request, response) => {
+  if (request.url === "/") {
+    response.end("hello from 8000\n");
+  } else {
+    response.statusCode = 404;
+    response.end("not found\n");
+  }
+}).listen(8000, "127.0.0.1");
+'
 ```
 
-在第二个终端请求：
+这个练习服务只在根路径 `/` 返回问候语，其他路径返回 `404`。稍后用同一个服务就能比较两种响应。先在第二个终端请求首页：
 
 ```bash
 curl http://127.0.0.1:8000
@@ -207,33 +227,46 @@ async function main() {
 main();
 ```
 
-先继续让 Node.js 直接运行文件：
+### sitecheck 怎样决定输出和退出码
+
+`process.argv.slice(2)` 跳过 Node.js 和脚本的路径，`const [url]` 取出剩下的第一个参数。沿着箭头看，哪些情况根本不会调用 `fetch`？
+
+```mermaid
+flowchart TD
+    A{"第一个参数是什么？"}
+    A -->|--help| H["输出用法<br/>标准输出 · 退出码 0"]
+    A -->|没传或为空| M["提示缺少 URL 和用法<br/>标准错误 · 退出码 1"]
+    A -->|其他值| F["调用 fetch(url)"]
+    F -->|请求失败| C["进入 catch，提示请求失败<br/>标准错误 · 退出码 1"]
+    F -->|收到响应| R{"response.ok？"}
+    R -->|是：200～299| S["输出状态和 URL<br/>标准输出 · 退出码 0"]
+    R -->|否：例如 404| E["输出状态和 URL<br/>标准错误 · 退出码 1"]
+```
+
+`console.log()` 写入标准输出，`console.error()` 写入标准错误。程序正常结束时退出码默认为 `0`。失败分支显式设置 `process.exitCode = 1`，让 Shell 也能判断结果。
+
+### 在同一台 Mac 上走遍五条分支
+
+保留第一个终端里的服务，在第二个终端逐组执行。每次先猜会看到什么，再用紧跟着的 `echo $?` 查看上一条命令的退出码。
 
 ```bash
 node sitecheck.js --help
+echo $?
+node sitecheck.js
+echo $?
 node sitecheck.js http://127.0.0.1:8000
+echo $?
+node sitecheck.js http://127.0.0.1:8000/missing
 echo $?
 node sitecheck.js http://127.0.0.1:9999
 echo $?
 ```
 
-8000 应返回 `200 OK`，退出码为 `0`。这里假定 9999 没有服务监听，预期请求失败，退出码为 `1`。如果它有响应，换一个空闲端口做失败对照。
+预期退出码依次是 `0、1、0、1、1`。这里假定 9999 没有服务监听。如果它有响应，换一个空闲端口做失败对照。
 
-这段代码只有一条完整链路：
+**最后两次都返回 `1`，下一步却不同。** `404 Not Found` 说明已经收到 HTTP 响应，`response.ok` 为 `false`，先核对请求路径。访问空闲端口时，`fetch` 没拿到响应，进入 `catch`，先核对端口和监听进程。
 
-```text
-URL 参数
--> process.argv 交给程序
--> fetch 发出请求
--> console.log / console.error 报告结果
--> exitCode 告诉 Shell 成功还是失败
-```
-
-- `process.argv.slice(2)` 跳过 Node.js 路径和脚本路径，取出用户传入的 URL。
-- `--help` 是选项，URL 是位置参数；`fetch()` 使用这个 URL 发出请求。
-- `console.log()` 写入标准输出，适合正常结果。
-- `console.error()` 写入标准错误，适合失败信息。
-- 退出码 `0` 表示成功，非 `0` 表示失败。`echo $?` 必须紧跟在要检查的命令后面。
+### 直接执行文件，分开保存输出
 
 再让这个文件可以像普通 CLI 一样直接执行：
 
