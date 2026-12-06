@@ -20,15 +20,6 @@
 
 共同的基础是：**后台服务保管终端进程，客户端可以离开再连接。** 工作持续运行依赖任务所在机器和后台服务继续运行；重启后重新创建布局、恢复 Agent 对话，是需要另外确认的能力。tmux 的基础机制与实操见[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md)。
 
-### 从 Mac 连接阿里云，两边各装什么？
-
-| 工具 | 本地 Mac | 阿里云服务器 |
-|---|---|---|
-| tmux | 用系统自带的 SSH 登录即可，无需安装 tmux | 安装 tmux，客户端和服务端都在这里运行 |
-| Rex | 安装 Rex App，用它连接云端 | 安装并运行 Rex Server |
-
-**Rex 具备与 tmux 类似的持久会话和分屏能力，还把本地和远程会话整合在一个方便人和 Agent 共同操作的图形工作台里。** 比如，你在 Mac 上点开阿里云的 MiniCMS 后端分屏，本机的 Codex 也可以通过 Rex CLI 连接那台主机，读取同一分屏的日志。
-
 ## 如果你更关心布局，看看 Zellij
 
 Zellij 与 tmux 解决相近问题，但更强调开箱可见的界面、布局、插件和现代交互。
@@ -82,38 +73,57 @@ unknown：暂时无法可靠判断
 
 最后一项恢复的是 Agent 自己的会话，任意进程能否恢复需要分别判断。日常选择一个主要工作台也更容易观察：Herdr 官方说明，它不会检查启动在 Herdr Pane 里面的 tmux Session；外层可能只看见 `tmux`，看不见里面的 Agent 状态。
 
-## Rex 怎样保留本地和远程会话
+## Rex 的会话管理与 Agent 协作
 
-**为什么按 `⌘Q` 退出 Rex，再打开还能接着用？** Mac 上的 Rex 客户端基于 libghostty 显示终端，随 App 安装的 **Rex Server** 在后台管理会话、标签页、分屏布局和各分屏里的终端。以 MiniCMS 为例，左边开 Codex，右边跑前后端服务。退出客户端后，只要本机 Server 和这些进程仍在运行，重新打开 Rex 就能接回这三个分屏，继续和原来的 Codex 对话。
+### Rex 怎样保留本地和远程会话
 
-在 Rex 里，一台主机（Host）上的 Rex Server 可以管理多个会话（Session）。每个会话可以有多个标签页（Tab），每个标签页又可以分成多个分屏（Pane）。
+Mac 上的 Rex 客户端用 libghostty 显示终端。会话由所在主机的 Rex Server 管理：一台主机（Host）可以有多个会话（Session），每个会话可以有多个标签页（Tab），每个标签页又可以分成多个分屏（Pane）。
 
-Mac 客户端通过 SSH 打开云服务器上的会话时，Shell 和程序都在云服务器上运行。Rex 可免费自托管，无需注册账号。Linux 已提供服务端，原生 Linux 桌面客户端仍在规划中。
+从 Mac 连接阿里云时，两种工具的安装位置如下。
 
-详细文档还说明了两种与 Agent 工作流有关的能力：
+| 工具 | 本地 Mac | 阿里云服务器 |
+|---|---|---|
+| tmux | 用系统自带的 SSH 登录即可，无需安装 tmux | 安装 tmux，客户端和服务端都在这里运行 |
+| Rex | 安装 Rex App，自带本机 Rex Server | 安装并运行 Rex Server |
 
-- **程序上报状态**：[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) 让程序主动告诉终端自己正在工作、等待用户、完成或失败，Rex 可以在会话选择器和标签页中显示状态提示。
-- **Codex 读取分屏、调整布局。** 你可以对左边的 Codex 说：“看看 MiniCMS 后端分屏里哪个请求返回了 401。”即使后端在另一个标签页或会话里，Codex 也可以在有访问权限时找到目标，用 `rex capture` 读取终端画面和仍能向上翻看的输出。Codex 的完整聊天记录由 Codex 自己管理。
+**Rex 具备与 tmux 类似的持久会话和分屏能力，还把本地和远程会话整合在一个方便人和 Agent 共同操作的图形工作台里。** 比如，你在 Mac 上点开阿里云的 MiniCMS 后端分屏，本机的 Codex 也可以通过 Rex CLI 连接那台主机，读取同一分屏的日志。
 
-Rex CLI 提供操作命令，Rex 的 skill 指导 Codex 选用命令。例如你说“在我右边开一个终端”，Codex 可以调用 `rex split` 创建分屏。在提示里写 `$rex` 可以显式选用这份指南，直接调用 CLI 也能完成相同操作。[Rex 官方 Agent 指南](https://www.superlogical.com/rex/docs/automate/agent-skill)
+```mermaid
+flowchart LR
+    C["Mac 上的 Rex 客户端"]
+    C -->|本机连接| L["Mac 上的 Rex Server"]
+    L --> LP["本机会话与分屏<br/>Codex、MiniCMS 前后端"]
+    C -->|SSH| R["阿里云上的 Rex Server"]
+    R --> RP["云端会话与分屏<br/>Shell、watch 秒针"]
+```
 
-因此，两者的比较也要看状态从哪里来：Herdr 可以识别受支持 Agent 的画面，或接收集成上报；Rex 的状态协议让程序主动上报。具体 Agent 是否已经接入、能否可靠提示需要人工介入的任务，要结合对应集成与实际体验确认。
+按 `⌘Q` 退出的是图左侧的 Mac 客户端。只要对应主机上的 Server 和分屏进程继续运行，重新打开 Rex 就能接回原来的会话。
+
+支持状态上报的程序可以通知 Rex 自己正在工作、等待输入、已完成或失败。你可以从会话选择器和标签页看到相应提示。[程序状态协议](https://www.superlogical.com/rex/docs/build/program-status)
+
+### 用 Codex 读取和操作其他分屏
+
+假设你刚在 MiniCMS 点了登录。你可以对 Codex 说：“看一下 `mini-cms/server` 分屏最近的日志，帮我判断刚才的登录请求出了什么问题。”Codex 按工作目录找到后端分屏，用 `rex capture` 读取输出，再根据日志分析。即使这个分屏在另一个标签页或会话里，只要有访问权限，读法也一样。
+
+你也可以说“在我右边再开一个终端”，让 Codex 用 `rex split` 创建分屏。读日志和开分屏都只用到一个 Agent。命令由 Rex CLI 提供，在提示里写 `$rex` 可以让 Codex 参考 Rex 的操作指南。[Rex 官方 Agent 指南](https://www.superlogical.com/rex/docs/automate/agent-skill)
+
+### 在 Rex 里用 CLI 组织多 Agent 开发
+
+假设你正在排查 MiniCMS 的登录问题，下面三种用法都从 Rex 分屏里的 Agent CLI 开始。你可以直接用自然语言交代任务。
+
+| 用法 | 基本操作流程 | 谁负责协调 |
+|---|---|---|
+| 主 Agent 派发给原生子 Agent | 在一个分屏里启动 Codex CLI，对它说：“请派一个子 Agent 检查后端哪些情况会返回 401，你检查前端怎么处理，再汇总结果。” | Codex 创建子 Agent、分配任务并收回结果。一个 Rex 分屏就够了。[Codex 子 Agent 说明](https://developers.openai.com/codex/subagents/) |
+| 你给多个 Agent 并行分工 | 在同一项目开两个分屏，左边启动 Codex CLI，右边启动 Claude Code CLI。你分别让左边查后端、右边查前端，两边同时工作，最后由你对照结论。 | 你分工和汇总，Rex 让两个终端同时运行、方便查看。 |
+| 一个 Agent 给另一个 Agent 派任务 | 同样开两个分屏，这次只对左边的 Codex 说：“分析登录流程，把前端要改的地方和验收条件发给右边的 Claude Code。它完成后，你检查代码差异并跑相关测试。” | Codex 定位右侧分屏，用 `rex send` 输入任务、用 `rex send-key` 提交，再用 `rex capture` 读取回复。 |
+
+第三种用法里，两个 Agent 各有自己的对话。Codex 要把 Claude Code 需要的分析结论和验收条件一并发过去。
+
+通过分屏交接任务时，接收方要能在终端中接收输入、输出结果。发起方只要能调用 Rex CLI 并有权访问目标分屏，也可以在 Rex 外运行。tmux 的 `send-keys` 和 `capture-pane` 同样能发送输入、读取输出。[Rex 官方 Agent 指南](https://www.superlogical.com/rex/docs/automate/agent-skill) · [tmux 手册](https://man.openbsd.org/tmux)
 
 ### 在阿里云上试一次 Rex 重连
 
 沿用第 04 章已经能登录的 Ubuntu 学习服务器。下面用 `aliyun` 表示 Mac 上的 SSH 别名，如果你保存的是 `linux-learning`，在 Mac 端换成自己的别名即可。
-
-先看接手时换了什么。Mac 和 iPhone 各自通过 SSH 登录同一台 Ubuntu，使用同一个 Linux 账号。两条连接都能选回服务器上原来的 Rex 会话。
-
-```mermaid
-flowchart TD
-    M["Mac 上的 Rex"] -->|SSH：先连接| R
-    I["iPhone 上的 Rex（可选）"] -->|SSH：稍后接手| R
-    R["Ubuntu 上的 Rex Server"] --> S["同一用户的同一个会话"]
-    S --> P["原来的 Shell 和 watch"]
-```
-
-**Mac 合盖后，手机需要连接 Mac 吗？** 不需要。手机通过自己的 SSH 连接访问 Ubuntu。需要保证网络和账号允许登录，远端 Rex Server 和会话也仍在运行。接手时选回已有会话，任务始终在 Ubuntu 上运行。只用 Mac 退出再重连，也能完成下面的验证。
 
 1. **在 Mac 安装 Rex App，再从原来的终端登录服务器。** 执行 `ssh aliyun`，用 `hostname` 和 `whoami` 记下远端机器名和登录用户。后面用同一用户接回会话。[Mac 客户端下载](https://www.superlogical.com/rex)
 
@@ -133,11 +143,25 @@ flowchart TD
    watch -n 1 'date; echo; hostname; echo; whoami'
    ```
 
-4. **退出 Mac 上的 Rex App，稍后重新打开，选回同一主机下刚才的会话。** 此时应能看到秒针仍在刷新。也可以合上 Mac，用 iPhone 上的 Rex 接手。手机换用蜂窝网络时，出口 IP 可能不在安全组允许的范围内。先用获准的网络测试，不要为重连而公开 SSH 端口。手机需要能通过 SSH 登录同一台服务器、使用同一用户；在手机上填写实际主机地址和端口，并为手机的 SSH 密钥配置登录权限。Mac 上的 `aliyun` 别名只保存在 Mac 的 SSH 配置中。[iPhone 的 SSH 密钥设置](https://www.superlogical.com/rex/docs/reference/ios-settings)
+4. **在 Mac 上退出 Rex，再重新打开。** 选回阿里云主机下刚才的会话，观察秒针是否仍在刷新。
 
-5. **验证接回的是原来的 Shell。** 在接手的设备上按 `Ctrl+C` 停下秒针，再执行 `echo "$(hostname) PID=$$"`。机器名和进程号应与第 3 步一致。如果当时运行的是还在等待输入的 Coding Agent，这时也能在原来的终端继续回答它。
+5. **验证接回的是原来的 Shell。** 在这个分屏按 `Ctrl+C` 停下秒针，再执行 `echo "$(hostname) PID=$$"`。机器名和 Shell 进程号应与第 3 步一致。
 
 **2 核 2 GB 的学习服务器**通常足够做这个秒针实验。安装软件主要占磁盘；打开会话后，tmux 或 Rex Server、Shell 以及里面启动的每个程序才会占用运行资源。在同一台机器上跑数据库、构建 Next.js 或并行启动多个 Agent 时，剩余内存更值得关注。可以在打开会话前后各执行一次 `free -h`，比较 `available`，再用 `top` 看实际消耗 CPU 和内存的进程。
+
+#### 可选：用 iPhone 接手同一个会话
+
+在 iPhone 的 Rex 里填写阿里云服务器的实际地址和 SSH 端口，为手机的 SSH 密钥配置同一 Linux 账号的登录权限。Mac 上的 `aliyun` 是本机别名。手机换用蜂窝网络后，出口 IP 可能变化，请使用安全组已放行的网络。[iPhone 的 SSH 密钥设置](https://www.superlogical.com/rex/docs/reference/ios-settings)
+
+```mermaid
+flowchart TD
+    M["Mac 上的 Rex"] -->|SSH：先连接| R
+    I["iPhone 上的 Rex（可选）"] -->|SSH：稍后接手| R
+    R["Ubuntu 上的 Rex Server"] --> S["同一用户的同一个会话"]
+    S --> P["第 3 步记下 PID 的 Shell"]
+```
+
+即使 Mac 已经合盖，iPhone 也能通过自己的 SSH 连接直接接入 Ubuntu。在 iPhone 上选回刚才的会话和分屏，执行 `echo "$(hostname) PID=$$"`。主机名和 PID 都与第 3 步一致，就接回了同一个 Shell。
 
 ## 这和 Ghostty 是什么关系
 
@@ -160,7 +184,7 @@ libghostty：可供终端应用使用的公开终端组件
 
 学过[第 02 章的终端基础](./02-终端生态-Ghostty-Shell与CLI怎样配合.md)，并完成[第 07 章的 tmux 重连实验](./07-SSH断了工作还在-tmux与Zellij.md)后，可以按自己的场景选一个练习。
 
-- **Rex · 用 Mac 和 Codex 开发 MiniCMS。** 先让 Codex [读取后端分屏里的日志](#rex-怎样保留本地和远程会话)，再做[阿里云重连练习](#在阿里云上试一次-rex-重连)，比较 Rex 和 tmux 怎样接回同一台服务器上的秒针。
+- **Rex · 用 Mac 和 Codex 开发 MiniCMS。** 先让 Codex [读取后端分屏里的日志](#用-codex-读取和操作其他分屏)，再做[阿里云重连练习](#在阿里云上试一次-rex-重连)，比较 Rex 和 tmux 怎样接回同一台服务器上的秒针。
 - **Herdr · 集中查看多个 Agent 的状态。** 如果你经常逐个切换终端，看哪个 Agent 正等你输入，可以在 Mac 上试用 Herdr。
 
    ```bash
