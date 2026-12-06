@@ -1,4 +1,4 @@
-# 附录 B：Herdr、Superlogical 与持久工作现场
+# 附录 B：持久终端会话比较与 Rex 远程重连实操
 
 > 状态核对：2026 年 12 月 4 日。[Herdr 提供 Linux、macOS 与 Windows 的稳定渠道版本](https://herdr.dev/docs/install/)；[Rex 已于 12 月 3 日公开发布](https://www.superlogical.com/updates/rex-available-to-everyone)，Mac、iPhone 和 iPad 客户端可以连接 Linux 上的 Rex Server。
 >
@@ -73,16 +73,22 @@ unknown：暂时无法可靠判断
 
 最后一项恢复的是 Agent 自己的会话，任意进程能否恢复需要分别判断。日常选择一个主要工作台也更容易观察：Herdr 官方说明，它不会检查启动在 Herdr Pane 里面的 tmux Session；外层可能只看见 `tmux`，看不见里面的 Agent 状态。
 
-## Rex：把终端、持久会话与远程连接一起设计
+## Rex 怎样保留本地和远程会话
 
-Rex 基于 libghostty 提供终端界面。Mac 客户端自带本机服务端，也能通过 SSH 连接 Linux 上的 Rex Server。选择哪台主机创建会话，Shell 和里面的程序就跑在哪台机器上。Mac 合盖断线后，仍在运行的远端服务会保留会话。Rex 可免费自托管，无需注册账号。Linux 已提供服务端，原生 Linux 桌面客户端仍在规划中。
+**为什么按 `⌘Q` 退出 Rex，再打开还能接着用？** Mac 上的 Rex 客户端基于 libghostty 显示终端，随 App 安装的 **Rex Server** 在后台管理会话、标签页、分屏布局和各分屏里的终端。以 MiniCMS 为例，左边开 Codex，右边跑前后端服务。退出客户端后，只要本机 Server 和这些进程仍在运行，重新打开 Rex 就能接回这三个分屏，继续和原来的 Codex 对话。
+
+在 Rex 里，一台主机（Host）上的 Rex Server 可以管理多个会话（Session）。每个会话可以有多个标签页（Tab），每个标签页又可以分成多个分屏（Pane）。
+
+Mac 客户端通过 SSH 打开云服务器上的会话时，Shell 和程序都在云服务器上运行。Rex 可免费自托管，无需注册账号。Linux 已提供服务端，原生 Linux 桌面客户端仍在规划中。
 
 详细文档还说明了两种与 Agent 工作流有关的能力：
 
 - **程序上报状态**：[Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status) 让程序主动告诉终端自己正在工作、等待用户、完成或失败，Rex 可以在会话选择器和标签页中显示状态提示。
-- **Agent 操作终端**：[CLI 与内置 Agent skill](https://www.superlogical.com/rex/docs/automate/agent-skill) 让受支持的 Agent 创建标签页、分屏、读取终端画面和输入命令，帮助组织与检查工作现场。
+- **Codex 读取分屏、调整布局。** 你可以对左边的 Codex 说：“看看 MiniCMS 后端分屏里哪个请求返回了 401。”即使后端在另一个标签页或会话里，Codex 也可以在有访问权限时找到目标，用 `rex capture` 读取终端画面和仍能向上翻看的输出。Codex 的完整聊天记录由 Codex 自己管理。
 
-因此，两者的比较也要看状态从哪里来：Herdr 可以识别受支持 Agent 的画面，或接收集成上报；Rex 的状态协议让程序主动上报。具体 Agent 是否已经接入、能否可靠提示需要人工介入的任务，要结合对应集成与实际体验确认。这里先认识这些能力，安装与配置暂不加入主线。
+Rex CLI 提供操作命令，Rex 的 skill 指导 Codex 选用命令。例如你说“在我右边开一个终端”，Codex 可以调用 `rex split` 创建分屏。在提示里写 `$rex` 可以显式选用这份指南，直接调用 CLI 也能完成相同操作。[Rex 官方 Agent 指南](https://www.superlogical.com/rex/docs/automate/agent-skill)
+
+因此，两者的比较也要看状态从哪里来：Herdr 可以识别受支持 Agent 的画面，或接收集成上报；Rex 的状态协议让程序主动上报。具体 Agent 是否已经接入、能否可靠提示需要人工介入的任务，要结合对应集成与实际体验确认。
 
 ### 在阿里云上试一次 Rex 重连
 
@@ -111,7 +117,7 @@ flowchart TD
 
    执行 `loginctl show-user "$(whoami)" -p Linger`，看到 `Linger=yes` 表示该用户退出后服务仍可运行。如果显示 `Linger=no`，在 Ubuntu 上执行 `sudo loginctl enable-linger "$(whoami)"`，再查一次。然后输入 `exit` 回到 Mac，执行 `ssh aliyun rex version`。看到远端 Rex 的版本号，就说明这个 SSH 别名能找到服务器上的程序。
 
-3. **从 Mac 的 Rex App 打开远端会话。** 选择 **Add Remote Host…**，填入 `ssh://aliyun`。选中这台主机，新建会话，在里面运行下面两行。第一行显示远端机器名和当前 Shell 的进程号，第二行启动与第 07 章相同的秒针。这个连接复用已有的 SSH 配置和端口。[Rex 远程连接说明](https://www.superlogical.com/rex/docs/linux/remote-access)
+3. **从 Mac 的 Rex App 打开远端会话。** 前面手动运行 `ssh aliyun` 是为了安装和检查服务。现在选择 **Add Remote Host…**，填入 `ssh://aliyun`，Rex 客户端会沿用 Mac 上这个别名的 SSH 配置和密钥，自己发起连接，访问 Ubuntu 上的 Rex Server。选中这台主机，新建会话，再运行下面两行。第一行显示远端机器名和当前 Shell 的进程号，第二行启动第 07 章的秒针。[Rex 远程连接说明](https://www.superlogical.com/rex/docs/linux/remote-access)
 
    ```bash
    echo "$(hostname) PID=$$"
@@ -140,6 +146,40 @@ libghostty：可供终端应用使用的公开终端组件
 ```
 
 从项目关系看，Ghostty 仍由非营利组织持有。Mitchell 在[创立说明](https://mitchellh.com/writing/superlogical)中表示，Superlogical 会使用公开的 MIT License `libghostty` 组件，并把通用改进贡献回上游；Ghostty 的使命、治理和开源路线继续保持独立。
+
+## 按场景选择练习
+
+先用通用概念完成主线，再按实际需求体验工具：
+
+1. 用[第 02 章](./02-终端生态-Ghostty-Shell与CLI怎样配合.md)分清终端模拟器、Shell、CLI 与操作系统。
+2. 用[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md)亲手体验一次 Detach 与 Attach。
+3. 只有当多个 Agent 已经让你频繁巡查终端时，再在 Mac 可选试玩 Herdr：
+
+   ```bash
+   brew install herdr
+   herdr
+   ```
+
+4. 你现有的 `ssh aliyun` 已经可用时，Herdr 的远程模式也能复用同一个 SSH 别名：
+
+   ```bash
+   herdr --remote aliyun
+   ```
+
+   先保证普通 `ssh aliyun` 能登录；Herdr 若需要在远端安装匹配版本，会交互式提示，不把它当作这一套 Linux 主线的必做步骤。
+
+5. 想从不同设备接手同一任务时，完成上面的 [Rex 重连练习](#在阿里云上试一次-rex-重连)，对比它和 tmux 接回秒针的方式。
+
+比较时记录这些实际结果：
+
+```text
+客户端离开或连接断开后，任务是否可靠保留？
+跨设备回来时保留了哪些上下文？
+哪些 Agent 状态可以自动识别，人怎样回来接管？
+如果提供共享 Session，权限怎样控制？
+日志、历史和敏感信息怎样保存？
+它替代了哪些现有步骤，需要额外维护什么？
+```
 
 ## Superlogical 为什么从终端开始
 
@@ -181,40 +221,6 @@ Tobias Lütke      Tomas Reimers
 ```
 
 这些背景解释了团队在开发者工具上的积累。工具是否适合自己，仍要放回实际任务中比较。
-
-## 现在最好的学习动作
-
-先用通用概念完成主线，再按实际需求体验工具：
-
-1. 用[第 02 章](./02-终端生态-Ghostty-Shell与CLI怎样配合.md)分清终端模拟器、Shell、CLI 与操作系统。
-2. 用[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md)亲手体验一次 Detach 与 Attach。
-3. 只有当多个 Agent 已经让你频繁巡查终端时，再在 Mac 可选试玩 Herdr：
-
-   ```bash
-   brew install herdr
-   herdr
-   ```
-
-4. 你现有的 `ssh aliyun` 已经可用时，Herdr 的远程模式也能复用同一个 SSH 别名：
-
-   ```bash
-   herdr --remote aliyun
-   ```
-
-   先保证普通 `ssh aliyun` 能登录；Herdr 若需要在远端安装匹配版本，会交互式提示，不把它当作这一套 Linux 主线的必做步骤。
-
-5. 想从不同设备接手同一任务时，完成上面的 [Rex 重连练习](#在阿里云上试一次-rex-重连)，对比它和 tmux 接回秒针的方式。
-
-比较时记录这些实际结果：
-
-```text
-客户端离开或连接断开后，任务是否可靠保留？
-跨设备回来时保留了哪些上下文？
-哪些 Agent 状态可以自动识别，人怎样回来接管？
-如果提供共享 Session，权限怎样控制？
-日志、历史和敏感信息怎样保存？
-它替代了哪些现有步骤，需要额外维护什么？
-```
 
 ## 继续观察
 
