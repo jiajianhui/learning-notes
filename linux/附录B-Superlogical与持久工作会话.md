@@ -123,19 +123,19 @@ flowchart LR
 
 #### 多 Agent 协作时，换模型就要换 CLI 吗？
 
-在 Rex 里，左边的 Codex 负责规划和验收，右边的 Agent 负责执行。今天想让 Kimi 改代码，明天想试 Qwen，每换一个模型，都要安装厂商自己的 CLI 吗？
+在 Rex 里，左边开 Codex CLI，右边开 OpenCode CLI。今天想用 Kimi，明天想试 Qwen，只要 OpenCode 支持对应的模型服务，并且已经配好访问凭据，就可以直接在右边切换模型。[OpenCode 模型配置](https://opencode.ai/docs/models/)
 
-右边可以一直用 **OpenCode CLI**。配置好它支持的模型服务和访问凭据后，在 OpenCode 里选这次要用的模型即可。[OpenCode 模型配置](https://opencode.ai/docs/models/)
+**以 MiniCMS 登录为例。** 在右边选好 Kimi，然后在左边对 Codex 说：“输错密码时页面没有提示。请分析原因，把修复交给右边的 OpenCode，改完后帮我验收。”
 
-如果要让 Codex 同时给两个项目派任务，可以在两个项目目录里各启动一次 `opencode`，让 Codex 把任务发到各自的 Rex 分屏。同一台机器上只需安装一次 OpenCode CLI。
+1. **派发。** Codex 分析原因，把修复要求和验收条件通过 Rex 发到右侧分屏。OpenCode 收到任务后交给 Kimi。
+2. **执行。** Kimi 请求查看登录表单，OpenCode 读取文件并返回代码。Kimi 提出修改，OpenCode 写入改动并按请求运行测试。如果测试失败，OpenCode 把报错发给 Kimi，Kimi 再据此调整修改方案。
+3. **验收。** Codex 检查改动，验证输错密码时页面是否显示提示。
 
-假设右边选了 Kimi。你在左边的 Codex CLI 里说：“MiniCMS 输错密码时没有提示。请分析原因，把修复交给右边的 OpenCode，改完后帮我验收。”Codex 把分析结论和验收条件整理成任务，通过 Rex 发到右边的分屏。
+OpenCode 在这里承担 *agent harness* 的角色。**Harness 是一套程序。** Kimi 请求运行 `npm test`，OpenCode 就调用终端工具执行命令。假设登录测试失败，测试程序会输出报错，比如“预期显示‘密码错误’，实际提示为空”。
 
-右边的 OpenCode 收到任务后，把任务内容发给 Kimi。Kimi 请求查看登录表单，OpenCode 就读取对应文件，把代码发给它。Kimi 看过代码后提出修改，OpenCode 写入改动，再按 Kimi 的请求运行测试。如果测试失败，OpenCode 把报错发给 Kimi，供它判断还要改哪里。最后，左边的 Codex 检查改动，验证输错密码时页面是否显示提示。
+**不同的 harness 调用同一个模型时，给模型的反馈可能不同。** 编写 harness 的开发者决定它提供哪些工具、怎样处理执行结果，以及把哪些信息传给模型。对于同一次测试失败，一个 harness 可能只传回“测试失败”，另一个可能还会附上具体报错。Harness 按程序逻辑传回结果，Kimi 根据收到的信息分析原因，决定下一步该检查哪段代码。[OpenCode Agent 配置](https://opencode.ai/docs/agents/)
 
-以后换成 Qwen，仍由 OpenCode 提供工具、执行操作并反馈结果，这就是它作为 *agent harness* 的作用。[OpenCode Agent 配置](https://opencode.ai/docs/agents/)
-
-**只负责执行，harness 还会影响结果吗？** 会。即使 Codex 已经写好计划，执行模型仍要看到正确的文件，并根据测试失败的原因修正代码。想比较 OpenCode 和厂商 CLI 的适配效果，可以固定模型版本，从同一份代码出发，给两边相同任务、权限和验收条件，再让 Codex 核对改动范围和测试结果。
+**如果两个项目要同时开工**，在两个项目目录里各启动一次 `opencode`，由 Codex 向对应的 Rex 分屏派发任务。同一台机器上安装一次 OpenCode CLI 即可。
 
 ### 在阿里云上试一次 Rex 重连
 
