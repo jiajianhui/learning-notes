@@ -53,49 +53,95 @@ Ghostty 的优势是启动快、使用原生界面、终端能力现代，而且
 
 ## Shell 是一直等你说话的命令解释器
 
-macOS 默认常见 `zsh`，Ubuntu 服务器常见 `bash`。
+**Shell 是你用命令行操作电脑的入口。** 它是一个读取并执行命令的程序，所以也叫命令解释器。
 
-Shell 会处理：
+打开 Ghostty 时，Ghostty 提供窗口并启动 Shell。macOS 的默认登录 Shell 是 `zsh`。你输入 `git --version`，`zsh` 就启动 Git。Git 输出版本号后退出，`zsh` 接着等下一条命令。
 
-- `cd` 这类 Shell 内建命令。
-- `$PATH`、`$HOME` 等变量。
-- `*` 通配符、引号和变量展开。
-- `|`、`>`、`&&` 等组合规则。
-- 找到并启动 `git`、`node`、`ssh` 等程序。
+`zsh`、Bash 和 PowerShell 都是具体的 Shell 程序。
 
-所以：
+| 系统 | 默认或自带的 Shell |
+|---|---|
+| macOS | 默认使用 `zsh` |
+| Linux（以 Ubuntu 为例） | 通常默认使用 Bash |
+| Windows | 自带 Windows PowerShell 和命令提示符 `cmd.exe` |
+
+[Apple 的默认 Shell 说明](https://support.apple.com/guide/terminal/change-the-default-shell-trml113/mac) · [Windows Terminal 常见问题](https://learn.microsoft.com/windows/terminal/faq)
+
+苹果可以随 macOS 更新自带的 `zsh`。你也可以另装 `fish`，让终端改为启动它，同时保留系统自带的 `zsh`。
+
+`cd` 是 Shell 自带的命令，用来切换当前目录。Shell 还能展开变量和通配符，用 `|`、`&&` 组合命令，用 `>` 把输出写进文件。
 
 ```bash
 printf "node\npostgres\nnode\n" | sort | uniq -c
 ```
 
-不是某一个万能工具完成的。Shell 建立管道，让 `printf`、`sort` 和 `uniq` 三个程序依次合作。
+这行命令里，`|` 左边的程序产生一份结果，右边的程序接着处理这份结果。按顺序看：
 
-Shell 既可以交互使用，也是一门小型编程语言。现在先学会交互和组合；复杂 Shell 脚本等真实重复任务出现后再学。
-
-## CLI 是被叫来干活的程序
-
-CLI 表示命令行界面。它描述的是使用方式，不是实现语言。
+1. `printf` 生成三行文字，第一行是 `node`，第二行是 `postgres`，第三行又是 `node`。
+2. `sort` 接到这三行，把它们排成 `node`、`node`、`postgres`。现在两个 `node` 挨在一起了。
+3. `uniq -c` 接到排好的三行，数出每组相邻的相同行有几行。所以最后显示 `node` 有两行，`postgres` 有一行。
 
 ```text
-git     -> 版本控制工具
-ssh     -> 远程连接客户端
-npm     -> Node.js 包管理 CLI
-docker  -> Docker 客户端 CLI
-codex   -> AI Coding Agent CLI
+   2 node
+   1 postgres
 ```
 
-某个 CLI 可以用 Rust、Go、C、Python 或 Node.js 实现。Shell 只需要能在 `PATH` 中找到并启动它。
+这些命令也可以写进文件，让 Shell 按顺序执行。这种文件叫 Shell 脚本。
 
-输入：
+## CLI：用命令操作程序
+
+CLI（Command-Line Interface）是命令行界面。用 Git 查版本号时，你可以输入这条命令。
+
+```bash
+git --version
+```
+
+Shell（macOS 默认用 `zsh`）读到这条命令后启动 Git。Git 收到 `--version`，输出版本号，然后退出。这就是通过 CLI 使用 Git。
+
+下面是几个常见的命令行程序。
+
+```text
+git     -> 管理代码版本
+ssh     -> 连接远程机器
+npm     -> 管理 Node.js 项目的依赖
+docker  -> 管理镜像和容器
+codex   -> 在终端里使用 Coding Agent
+```
+
+用 `type` 可以查看 Shell 会怎样处理一个命令名。
 
 ```bash
 type cd
 type git
-which node
+type node
 ```
 
-你会看到 `cd` 通常属于 Shell 自己，而 `git`、`node` 是磁盘上的外部程序。
+`cd` 通常显示为 Shell 内建命令，由 Shell 自己执行，因为它要改的正是 Shell 的当前目录。`git` 和 `node` 通常显示一个文件路径，说明它们是外部程序。如果没装 Node.js，会提示找不到 `node`。
+
+### TUI：在终端里持续操作
+
+TUI（Text User Interface，文本用户界面）是显示在终端里、可以用键盘操作的文本界面。
+
+在 Mac 上运行自带的 `top`，你会看到实时刷新的进程列表。按 `q` 退出，就回到了 Shell。如果装了 Codex CLI，直接运行 `codex` 也会进入 TUI。
+
+## CLI 和 Shell 的关系
+
+CLI 是一种使用方式：靠输入命令操作程序。Shell 是一类具体的程序：它读懂你输入的命令，内建命令自己执行，外部程序则找到并启动它。
+
+以 `git --version` 为例：
+
+```text
+你输入命令 -> Shell 读取 -> 启动 Git -> Git 输出版本号 -> Shell 等下一条命令
+```
+
+这里，`--version` 是 Git 的 CLI 提供的用法。Shell 负责启动 Git，并把这个参数交给它。
+
+Shell 本身也提供命令行界面。比如在 `zsh` 里输入 `bash`，就能启动另一个 Shell。
+
+```bash
+bash    # 启动 Bash
+exit    # 退出，回到原来的 Shell
+```
 
 ## 为什么 Linux 总和终端一起出现
 
@@ -103,7 +149,7 @@ which node
 
 - Linux 是操作系统内核和围绕它形成的系统生态。
 - 终端模拟器是运行在操作系统上的应用。
-- Shell 和 CLI 也只是操作系统中的进程。
+- Shell 和命令行工具都由操作系统运行。
 - Linux 桌面完全可以运行 GNOME、KDE、Hyprland 等图形界面。
 - Ghostty、zsh、tmux 和大量 CLI 同样可以运行在 macOS。
 
@@ -174,85 +220,31 @@ uname -s
 
 如果 SSH 到旧服务器后出现 `unknown terminal type` 或全屏程序显示异常，才去检查远端 `terminfo`。第一轮不用提前修改配置。
 
-## SSH 会把本地世界接到远端世界
+## SSH 登录后，命令在哪里执行？
 
-同一个 Mac 终端窗口里，连续三次运行 `hostname`，为什么中间一次会显示服务器的名字？
+在 Mac 终端里运行 `hostname`，你会看到 Mac 的主机名。通过 SSH 登录云服务器后，在同一个窗口再运行一次 `hostname`，你会看到服务器的主机名，因为这次命令在服务器上执行。
 
-```mermaid
-sequenceDiagram
-    participant G as Mac 终端窗口
-    participant Z as Mac 上的 zsh
-    participant C as Mac 上的 ssh
-    participant B as Ubuntu 上的 bash
-    G->>Z: ① 输入 hostname
-    Z-->>G: 显示 Mac 主机名
-    G->>Z: 输入 ssh linux-learning
-    Z->>C: 启动 SSH 客户端
-    C->>B: 经 sshd 登录，打开远程 Shell
-    G->>C: ② 输入 hostname
-    C->>B: 转发输入
-    B-->>C: 返回服务器主机名
-    C-->>G: 在原窗口显示
-    G->>C: 输入 exit
-    C->>B: 结束远程 Shell
-    C-->>Z: SSH 连接结束，返回本地 Shell
-    G->>Z: ③ 输入 hostname
-    Z-->>G: 再次显示 Mac 主机名
-```
+输入 `exit` 退出 SSH，就回到了 Mac 的命令行。登录步骤见[第 04 章](./04-SSH-从Mac安全连接Linux.md)。
 
-**窗口一直在 Mac 上。** 第 ①、③ 次由本地 zsh 启动 `hostname`。第 ② 次，本地 zsh 正等着 `ssh` 结束，输入通过 SSH 到达服务器，由远端 bash 启动 `hostname`。服务器的输出沿原连接回到这个窗口。
+## 关掉 Ghostty 窗口后，服务器上的任务还在吗？
 
-还没配置 SSH，先看图，完成[第 04 章](./04-SSH-从Mac安全连接Linux.md)后再试。已经能登录的，在同一个终端按顺序操作：
+**直接用 SSH 看日志。** 在 Mac 的 Ghostty 窗口里通过 SSH 登录服务器，运行命令实时查看日志。关掉窗口后，这次 SSH 会话结束，查看日志的命令通常也会退出。
 
-1. 在 Mac 执行 `hostname`，记下名字。
-2. 执行 `ssh linux-learning` 或已有的 `ssh aliyun`。等登录成功，再执行 `hostname`。
-3. 执行 `exit`。等回到本地提示符，再执行 `hostname`。结果应和第一次相同。
-
-如果两台机器恰好同名，在每一步再执行 `uname -s`，预期依次是 `Darwin → Linux → Darwin`。
-
-把第 ② 次的命令换成 `curl http://localhost:8000`，请求会发到哪里？它会找 Ubuntu 服务器自己的 8000 端口。判断 `localhost` 指向谁，先看 `curl` 在哪里运行。
-
-## Ghostty 分屏和 tmux 分屏看起来像，命却不一样
-
-Ghostty 的标签页和分屏属于 Mac 上的 GUI App。tmux / Zellij 的窗口和分屏属于它们所在机器上的长期会话。
-
-```text
-Ghostty 分屏
--> 方便同时看多个本地终端
--> 关闭 App 后，不负责让远端任务继续运行
-
-服务器里的 tmux 分屏
--> 由远端 tmux 进程管理
--> SSH 断开后，会话与内部进程仍可继续
-```
-
-所以二者不是非此即彼。常见组合正是：
-
-```text
-Mac Ghostty
--> zsh
--> ssh
--> Ubuntu bash
--> tmux
--> 日志、测试或交互式 Agent
-```
-
-等第 04 章建立 SSH 连接后，[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md) 会把最后两层真正跑起来。
+**SSH 登录后，在 tmux 里看日志。** 你在服务器上启动 tmux，再在里面运行同一条命令。服务器上有一个后台进程叫 **tmux server**，负责维持 tmux 会话。关掉 Mac 窗口后，SSH 连接断开，查看日志的命令仍在这个会话里运行。下次登录可以接回去继续看，操作见[第 07 章](./07-SSH断了工作还在-tmux与Zellij.md)。
 
 ## 选工具时只回答一个问题
 
-| 现在想改善什么 | 对应工具 |
+| 我想做什么 | 可以用什么 |
 |---|---|
-| 想要更舒服的 Mac 终端窗口 | Ghostty、iTerm2 或 Terminal.app |
-| 想改变命令补全、语法和交互 | zsh、bash 或 fish |
-| 想让 SSH 断开后远端任务继续 | tmux、Zellij，或兼顾 Agent 的 Herdr |
-| 想在持久终端里照看多个 Coding Agent 的状态 | Herdr |
-| 想编辑终端里的文件 | Vim、Neovim 或其他编辑器 |
-| 想管理长期线上服务 | Docker Compose 或 systemd |
+| 在 Mac 上开终端窗口、切标签或分屏 | Terminal.app、Ghostty、iTerm2 或 Rex |
+| 改变输入命令时的补全和语法 | 选择或配置 Shell，如 zsh、bash、fish |
+| 断开连接后让远端任务继续，下次接回同一个会话 | tmux、Rex、Zellij 或 Herdr |
+| 同时跑多个 Coding Agent，想看哪个还在工作、哪个在等我输入 | Herdr 或 Rex，都能显示受支持 Agent 的状态 |
+| 在终端里编辑文件 | Vim 或 Neovim |
+| 让线上服务随服务器启动、按配置重启 | systemd，或用 Docker Compose 配置容器的重启策略 |
 
-不同层的工具不要放进同一场比赛。Ghostty 不能替代 Shell，tmux 也不能替代生产服务管理。
-
-Herdr 也不是另一款 Ghostty。它运行在 Terminal、Ghostty 等终端 App 里面，先承担一部分 tmux 式的持久工作区职责，再向上识别 Agent 状态。这里先知道它站在哪一层即可，第 07 章才会解释什么时候值得使用。
+- 用 **tmux** 时，重新 SSH 登录服务器，运行 `tmux attach` 接回会话。[第 07 章练习](./07-SSH断了工作还在-tmux与Zellij.md)
+- 用 **Rex** 时，在 Mac 或 iPhone 的 Rex App 里选回服务器上的原会话。[附录 B 重连练习](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)
 
 ## 关掉窗口前，讲清这段故事
 

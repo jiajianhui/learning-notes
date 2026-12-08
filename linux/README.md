@@ -21,7 +21,7 @@
 | 当前疑惑 | 阅读位置 |
 |---|---|
 | PostgreSQL 容器在 Mac 和 ECS 上分别共享谁的内核 | [01：运行环境对照图](./01-Linux大图景-云服务器发行版与Mac.md#再拆一层虚拟机和容器) |
-| SSH 登录前后，同一个窗口里的命令在哪里执行 | [02：三次 hostname 的往返时序图](./02-终端生态-Ghostty-Shell与CLI怎样配合.md#ssh-会把本地世界接到远端世界) |
+| SSH 登录前后，同一个窗口里的命令在哪里执行 | [02：用 hostname 对照 Mac 和服务器](./02-终端生态-Ghostty-Shell与CLI怎样配合.md#ssh-登录后命令在哪里执行) |
 | CLI 返回 `1`，怎样区分 HTTP 错误和连接失败 | [03：sitecheck 分支图](./03-命令行基础-从macOS终端到Linux.md#sitecheck-怎样决定输出和退出码) |
 | `ssh aliyun` 怎样完成登录，密钥放哪里；服务器怎样访问 GitHub | [04：SSH 配置与认证](./04-SSH-从Mac安全连接Linux.md#一次-ssh-密钥登录怎样完成) |
 | 遇到 `Permission denied`，怎样判断谁缺了什么权限 | [05：复现拒绝写入](./05-文件系统用户权限与软件安装.md#亲手复现一次-permission-denied) · [文件权限判断图](./05-文件系统用户权限与软件安装.md#再遇到-permission-denied) |

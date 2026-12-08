@@ -98,7 +98,7 @@ flowchart TD
     end
 ```
 
-**为什么 Mac 上多了一层虚拟机？** macOS 自身没有 Linux 内核。Docker Desktop 在 Mac 上启动 Linux 虚拟机，让 Linux 容器共享虚拟机的内核。图中的 ECS 本身就是一台运行 Ubuntu 的虚拟机，已经有 Linux 内核。
+**为什么 Mac 上多了一层虚拟机？** macOS 自身没有 Linux 内核。Docker Desktop 在 Mac 上启动 Linux 虚拟机，让容器共享这台虚拟机的 Linux 内核。图中的 ECS 本身就是一台运行 Ubuntu 的虚拟机，已经有 Linux 内核。
 
 ---
 
