@@ -51,11 +51,11 @@ git status
 
 Ghostty 的优势是启动快、使用原生界面、终端能力现代，而且官方强调开箱即用。第一轮先用默认配置。换字体、主题和几十个快捷键不会让 Shell 或 Linux 基础变得更扎实。
 
-## Shell 是一直等你说话的命令解释器
+## Shell：读取并执行命令的程序
 
-**Shell 是你用命令行操作电脑的入口。** 它是一个读取并执行命令的程序，所以也叫命令解释器。
+**Shell 是命令解释器。** 你在它的命令行界面（CLI）里输入命令，它负责解释并执行。
 
-打开 Ghostty 时，Ghostty 提供窗口并启动 Shell。macOS 的默认登录 Shell 是 `zsh`。你输入 `git --version`，`zsh` 就启动 Git。Git 输出版本号后退出，`zsh` 接着等下一条命令。
+打开 Ghostty 时，Ghostty 提供窗口，并启动你的 Shell。在 Mac 上，默认启动的通常是 `zsh`。命令运行完，你看到提示符再次出现，就是 `zsh` 在等下一条命令。
 
 `zsh`、Bash 和 PowerShell 都是具体的 Shell 程序。
 
@@ -68,6 +68,8 @@ Ghostty 的优势是启动快、使用原生界面、终端能力现代，而且
 [Apple 的默认 Shell 说明](https://support.apple.com/guide/terminal/change-the-default-shell-trml113/mac) · [Windows Terminal 常见问题](https://learn.microsoft.com/windows/terminal/faq)
 
 苹果可以随 macOS 更新自带的 `zsh`。你也可以另装 `fish`，让终端改为启动它，同时保留系统自带的 `zsh`。
+
+想临时试试 Bash，可以在 `zsh` 里输入 `bash`。接下来输入的命令由 Bash 读取。在 Bash 里输入 `exit`，就回到了原来的 `zsh`。
 
 `cd` 是 Shell 自带的命令，用来切换当前目录。Shell 还能展开变量和通配符，用 `|`、`&&` 组合命令，用 `>` 把输出写进文件。
 
@@ -96,7 +98,7 @@ CLI（Command-Line Interface）是命令行界面。用 Git 查版本号时，�
 git --version
 ```
 
-Shell（macOS 默认用 `zsh`）读到这条命令后启动 Git。Git 收到 `--version`，输出版本号，然后退出。这就是通过 CLI 使用 Git。
+Shell 启动 Git，把 `--version` 交给它。这个选项是 Git 提供的，意思是“显示版本号”。Git 输出版本号后退出。这就是通过 CLI 使用 Git。
 
 下面是几个常见的命令行程序。
 
@@ -108,7 +110,22 @@ docker  -> 管理镜像和容器
 codex   -> 在终端里使用 Coding Agent
 ```
 
-用 `type` 可以查看 Shell 会怎样处理一个命令名。
+### TUI：在终端里持续操作
+
+TUI（Text User Interface，文本用户界面）是显示在终端里、可以用键盘操作的文本界面。
+
+在 Mac 上运行自带的 `top`，你会看到实时刷新的进程列表。按 `q` 退出，就回到了 Shell。如果装了 Codex CLI，直接运行 `codex` 也会进入 TUI。
+
+## CLI 和 Shell 的关系
+
+你在提示符后敲命令，是在用 Shell 的 CLI。“命令解释器”说的是 Shell 收到这行输入后要做的事。看两条命令，区别在于读懂之后由谁执行。
+
+| 你输入的命令 | Shell 怎么处理 |
+|---|---|
+| `cd ~/Desktop` | `cd` 是内建命令，Shell 自己把当前目录切换到桌面。 |
+| `node app.js` | Shell 按 `PATH` 查找 `node`，启动它，并把 `app.js` 作为参数交给它。读取文件、执行 JavaScript 的是 Node.js。 |
+
+想看看自己的 Shell 会怎样处理这些命令名，可以运行：
 
 ```bash
 type cd
@@ -118,30 +135,7 @@ type node
 
 `cd` 通常显示为 Shell 内建命令，由 Shell 自己执行，因为它要改的正是 Shell 的当前目录。`git` 和 `node` 通常显示一个文件路径，说明它们是外部程序。如果没装 Node.js，会提示找不到 `node`。
 
-### TUI：在终端里持续操作
-
-TUI（Text User Interface，文本用户界面）是显示在终端里、可以用键盘操作的文本界面。
-
-在 Mac 上运行自带的 `top`，你会看到实时刷新的进程列表。按 `q` 退出，就回到了 Shell。如果装了 Codex CLI，直接运行 `codex` 也会进入 TUI。
-
-## CLI 和 Shell 的关系
-
-CLI 是一种使用方式：靠输入命令操作程序。Shell 是一类具体的程序：它读懂你输入的命令，内建命令自己执行，外部程序则找到并启动它。
-
-以 `git --version` 为例：
-
-```text
-你输入命令 -> Shell 读取 -> 启动 Git -> Git 输出版本号 -> Shell 等下一条命令
-```
-
-这里，`--version` 是 Git 的 CLI 提供的用法。Shell 负责启动 Git，并把这个参数交给它。
-
-Shell 本身也提供命令行界面。比如在 `zsh` 里输入 `bash`，就能启动另一个 Shell。
-
-```bash
-bash    # 启动 Bash
-exit    # 退出，回到原来的 Shell
-```
+**Shell 本身是一个具有命令行交互能力的命令解释器，它既能执行自身的内置命令，也能查找、启动和组织其他独立程序。**
 
 ## 为什么 Linux 总和终端一起出现
 
