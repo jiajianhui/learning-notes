@@ -72,17 +72,32 @@ wc -l topics.txt
 
 ## 为什么只输入 `node` 就能启动 Node.js
 
-后面的练习可以沿用 MiniCMS 使用的 Node.js 24。先在当前终端查看：
+先看看你的 Mac 找到的是哪个 `node`。
 
 ```bash
 which node
-node -v
-echo "$PATH"
 ```
 
-先看第一行的结果。假如是 `/opt/homebrew/bin/node`，说明程序叫 `node`，放在 `/opt/homebrew/bin` 里。你的安装位置可能不同。第二行启动刚找到的程序，让它报告版本。如果找不到 `node`，先安装 Node.js，再打开终端确认版本。
+假如结果是 `/opt/homebrew/bin/node`，说明 `node` 在 `/opt/homebrew/bin` 目录里。记下你实际看到的目录，再到下面的输出里找一找它。
 
-再看第三行。每两个冒号之间是一条目录路径。在里面找一找刚才放着 `node` 的目录。你只输入程序名时，Shell 就按 `PATH` 里的顺序查找，找到可执行文件后启动它。
+```bash
+echo "$PATH" | tr ':' '\n'
+```
+
+`PATH` 用冒号分隔目录，`tr` 把输出里的冒号换成换行。现在每行一个目录。你输入 `node` 时，Shell 从上往下查找这些目录，**找到第一个名为 `node` 的可执行文件，就启动它。**
+
+```mermaid
+flowchart TD
+    A["Shell 读取命令"] -->|内建命令，例如 cd| G["Shell 自己切换目录"]
+    A -->|外部程序，例如 node| P["按 PATH 的目录顺序查找外部程序"]
+    P --> Q{"找到同名的可执行文件？"}
+    Q -->|找到| R["启动第一个匹配的程序<br/>例如 /opt/homebrew/bin/node"]
+    Q -->|目录全部查完仍未找到| S["提示 command not found"]
+    classDef focus fill:#e5efff,stroke:#3867a1,color:#122943,stroke-width:2px;
+    class P focus;
+```
+
+最后运行 `node -v`，让找到的 Node.js 报告版本。后面的练习可以沿用 MiniCMS 使用的 Node.js 24。如果找不到 `node`，先安装 Node.js，再打开终端确认版本。
 
 ## 在一个终端启动服务，在另一个终端访问
 
@@ -161,7 +176,11 @@ main();
 
 ### sitecheck 怎样决定输出和退出码
 
-例如执行 `node sitecheck.js http://127.0.0.1:8000` 时，`process.argv.slice(2)` 跳过 Node.js 和脚本的路径，剩下的网址就是 `url`。代码先检查参数：看到 `--help` 就打印用法，没有参数就提示缺少网址。只有拿到网址才调用 `fetch`。
+输入 `node sitecheck.js http://127.0.0.1:8000` 时，**Shell 启动 `node` CLI，Node.js 执行 `sitecheck.js`，网址作为参数传给 `sitecheck.js`。** `process.argv` 是 Node.js 提供的数组，`sitecheck.js` 用它读取命令行参数。这次运行时，`process.argv` 数组里有三项，依次是 Node.js 的路径、`sitecheck.js` 的路径和你输入的网址。
+
+`const [url] = process.argv.slice(2)` 分两步读。`slice(2)` 跳过前两项，留下 `["http://127.0.0.1:8000"]`。`[url]` 取出其中的网址，赋给变量 `url`。
+
+如果第一个参数是 `--help`，程序就显示用法；没有参数，就提示缺少网址；其他情况，把它当作网址交给 `fetch` 尝试访问。
 
 ```mermaid
 flowchart TD
@@ -175,7 +194,7 @@ flowchart TD
     R -->|否：例如 404| E["输出状态和 URL<br/>标准错误 · 退出码 1"]
 ```
 
-工具会给两份结果：你在终端里读到的是文字，Shell 拿到的是**退出码**。这份代码用 `console.log` 输出正常结果，用 `console.error` 输出错误信息。正常结束时退出码是 `0`，错误分支用 `process.exitCode = 1` 报告失败。
+`sitecheck.js` 用 `console.log` 打印正常结果，用 `console.error` 打印错误信息。Node.js 进程结束时，还会用一个数字表示这次运行是否成功，这个数字叫**退出码**。检查成功时默认是 `0`；检查失败时，`sitecheck.js` 用 `process.exitCode = 1` 把退出码设为 `1`。Shell 会记住上一条命令的退出码。
 
 ### 在终端二验证五种结果
 
@@ -208,27 +227,27 @@ chmod +x sitecheck.js
 
 `chmod +x` 给文件加上执行权限。`./` 表示从当前目录找这个文件；脚本开头的 `#!/usr/bin/env node` 会让系统通过前面看过的 `PATH` 找到 Node.js。现在不用在命令前写 `node`，应该也能看到相同的 `200 OK`。
 
-先把成功结果存进文件，然后读回来：
+想让一个文件只留成功结果，另一个文件专门用来排查失败原因，可以在同一条命令里指定两个去处。服务还在运行时，先在**终端二**执行一次。
 
 ```bash
-./sitecheck.js http://127.0.0.1:8000 > check-result.txt
-cat check-result.txt
+./sitecheck.js http://127.0.0.1:8000 >> check-result.txt 2>> check-error.txt
 ```
 
-回到**终端一**按 `Control-C` 停止服务。现在回到**终端二**，检查同一个网址，把错误信息存进另一个文件：
+检查成功时，`console.log(result)` 打印一行 `200 OK ...`。这行文字通常显示在终端，这里 Shell 用 `>> check-result.txt` 把它追加到结果文件。这个输出通道叫**标准输出**。
+
+检查失败时，`console.error(...)` 会打印错误信息。它走的是**标准错误**通道，Shell 用 `2>> check-error.txt` 把它追加到错误文件。
+
+Shell 在启动程序前就会打开这两个文件。文件不存在时会先创建，已经存在时就保留原有内容。即使这次没有错误输出，`check-error.txt` 也会被创建。
+
+回到**终端一**按 `Control-C` 停止服务。在**终端二**用同一条命令再查一次，紧接着看退出码，然后查看两个文件。
 
 ```bash
-./sitecheck.js http://127.0.0.1:8000 2> check-error.txt
+./sitecheck.js http://127.0.0.1:8000 >> check-result.txt 2>> check-error.txt
 echo $?
+cat check-result.txt
 cat check-error.txt
 ```
 
-这次 `echo $?` 应该打印 `1`，`cat` 会显示「请求失败」和网址。普通输出用 `>` 保存，错误输出用 `2>` 保存。网址没变，结果变了，因为刚才监听 8000 端口的进程已经停了。
+`echo $?` 应该显示 `1`。`check-result.txt` 的最后一行是第一次的 `200 OK http://127.0.0.1:8000`，`check-error.txt` 的最后一行是第二次的「请求失败」和网址。
 
-## 收摊前玩三个小变化
-
-1. 在终端二给 `topics.txt` 再追加一行 `linux`。先猜 `wc -l` 会数出几行、`uniq -c` 会数出几个 `linux`，再用本章的命令验证。
-2. 在终端一重新运行那段 Node.js 服务代码，把 `listen` 的端口从 8000 改成 8123。在终端二用 `sitecheck` 分别检查两个端口，哪个会返回 `200 OK`？
-3. 在终端一按 `Control-C`。在终端二用刚才的 `lsof` 命令查 8123 端口，再用 `sitecheck` 访问它。把监听记录、错误信息和退出码对起来，你能解释服务停在哪里了吗？
-
-下一站进入[第 04 章](./04-SSH-从Mac安全连接Linux.md)。你会从这台 Mac 登录 Ubuntu 学习服务器，再用熟悉的命令确认自己到了哪台机器。
+在[第 04 章](./04-SSH-从Mac安全连接Linux.md)，你会在 Mac 的终端里用 SSH 登录一台运行 Ubuntu 的阿里云 ECS 服务器。登录后，运行 `hostname`，就能看到这台云服务器的主机名。
