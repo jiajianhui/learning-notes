@@ -14,6 +14,7 @@
 
 ## 当前内容
 
+- [为自己开发软件](./为自己开发软件/README.md) 从 Rex 发布片聊到好奇心、跨领域创作和给自己做工具
 - `agent-development/README.md`
 - `ai/AI应用开发概念总览.md`
 - `ai/AI应用开发实践.md`
