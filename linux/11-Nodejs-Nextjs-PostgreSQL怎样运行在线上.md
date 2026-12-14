@@ -1,4 +1,4 @@
-# 10. 把网站装上发射架：Next.js、Express 与 PostgreSQL 在线上碰头
+# 11. 把网站装上发射架：Next.js、Express 与 PostgreSQL 在线上碰头
 
 在浏览器打开 MiniCMS 管理端，看到页面，就能证明数据库正常吗？
 
@@ -93,7 +93,7 @@ flowchart TD
 
 ## Nginx 怎样把请求交给应用
 
-第 08 章已经讲过[反向代理与 HTTPS](./08-云服务器网络安全组与防火墙.md#一次-https-请求怎样到达-express)。在当前项目中，Nginx 接收公网 80、443 的请求，处理 HTTPS，再按域名选择目标：`admin.example.com` 交给 Next.js，`api.example.com` 交给 Express。
+第 09 章已经讲过[反向代理与 HTTPS](./09-云服务器网络安全组与防火墙.md#一次-https-请求怎样到达-express)。在当前项目中，Nginx 接收公网 80、443 的请求，处理 HTTPS，再按域名选择目标：`admin.example.com` 交给 Next.js，`api.example.com` 交给 Express。
 
 Express 继续负责登录验证、业务处理和数据库读写。排错时可以分别查看 Nginx 的入口日志和 API 容器的应用日志，判断请求在哪一步失败。
 
@@ -181,7 +181,7 @@ Express 为什么用 postgres:5432，而不是 localhost？
 3. 从外部浏览器打开正式域名，完成登录、保存和重新打开文章，再检查公开接口、容器状态与日志。
 
 ```text
-Linux 00～10
+Linux 00～11
 -> 看懂和掌控运行环境
 
 后端 20 / 20A

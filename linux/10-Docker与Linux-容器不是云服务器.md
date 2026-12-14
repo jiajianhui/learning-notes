@@ -1,4 +1,4 @@
-# 09. 打开 Docker 套娃：容器不是一台迷你云服务器
+# 10. 打开 Docker 套娃：容器不是一台迷你云服务器
 
 Docker Desktop 图标一点，PostgreSQL 就跑起来了。看起来像是 Mac 直接变出了一个 Linux 小服务器。
 
@@ -156,7 +156,7 @@ docker compose ps
 docker compose logs -f
 ```
 
-本章没有创建 Compose 文件，所以这两条只负责预告第 10 章和后端部署实操，不属于当前 Nginx 练习。卷可能包含数据库数据，不根据“当前没挂载”就随意清理。
+本章没有创建 Compose 文件，所以这两条只负责预告第 11 章和后端部署实操，不属于当前 Nginx 练习。卷可能包含数据库数据，不根据“当前没挂载”就随意清理。
 
 ---
 
@@ -185,7 +185,7 @@ docker compose logs -f
 
 能顺手画出 `macOS → Linux 虚拟机 → 容器`，并让 API 使用 `postgres:5432` 找数据库，这只 Docker 套娃就不再神秘了。
 
-下一站进入[第 10 章](./10-Nodejs-Nextjs-PostgreSQL怎样运行在线上.md)，把容器、反向代理、环境变量、迁移和备份拼成一张真正能指导部署的总装图。
+下一站进入[第 11 章](./11-Nodejs-Nextjs-PostgreSQL怎样运行在线上.md)，把容器、反向代理、环境变量、迁移和备份拼成一张真正能指导部署的总装图。
 
 ## 路边资料
 

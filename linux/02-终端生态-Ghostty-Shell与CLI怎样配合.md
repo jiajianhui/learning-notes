@@ -238,7 +238,7 @@ uname -s
 | 让线上服务随服务器启动、按配置重启 | systemd，或用 Docker Compose 配置容器的重启策略 |
 
 - 用 **tmux** 时，重新 SSH 登录服务器，运行 `tmux attach` 接回会话。[第 07 章练习](./07-SSH断了工作还在-tmux与Zellij.md)
-- 用 **Rex** 时，在 Mac 或 iPhone 的 Rex App 里选回服务器上的原会话。[附录 B 重连练习](./附录B-Superlogical与持久工作会话.md#在阿里云上试一次-rex-重连)
+- 用 **Rex** 时，在 Mac 或 iPhone 的 Rex App 里选回服务器上的原会话。[第 08 章重连练习](./08-从tmux到Rex-远程会话与AI-Agent.md#在阿里云上试一次-rex-重连)
 
 ## 关掉窗口前，讲清这段故事
 

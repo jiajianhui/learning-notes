@@ -212,13 +212,13 @@ tmux 能熬过 SSH 断线，但熬不过服务器关机、tmux 进程退出或�
 
 断开 SSH 后，能接回原来的 tmux 会话，并解释为什么秒针还在走，就完成了本章的核心练习。
 
-如果你平时在 Mac 上用 Codex 开发 MiniCMS，可以接着试试 Rex。你在 Rex 里打开运行后端服务的分屏，Codex 也能按你的要求读取同一个分屏里的日志。[附录 B 的 Rex 小节](./附录B-Superlogical与持久工作会话.md#rex-的会话管理与-agent-协作)介绍了这种用法，也演示了怎样接回云端的秒针。
+接下来在[第 08 章](./08-从tmux到Rex-远程会话与AI-Agent.md)用 Rex 重做秒针实验。你会看到在 Mac 本地分屏里执行 `ssh aliyun` 和在 Rex 里添加远程主机有什么区别，还可以让 Codex 读取另一个分屏里的日志。
 
 想体验可视布局和快捷键提示时，可以试 Zellij。需要集中查看多个 Agent 的状态时，可以选学 Herdr。
 
 ## 选读：用 tmux 同时看 MiniCMS 日志和接口响应
 
-按[后端第 20A 章](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md)部署 MiniCMS 后，再做这个练习。还没部署的话，可以直接进入[第 08 章](./08-云服务器网络安全组与防火墙.md)。
+按[后端第 20A 章](../backend/backend-system-learning/20A-用宝塔和Docker-Compose部署MiniCMS.md)部署 MiniCMS 后，再做这个练习。还没部署的话，可以直接进入[第 08 章](./08-从tmux到Rex-远程会话与AI-Agent.md)。
 
 假设公开文章接口偶尔请求失败。你想一边看 API 日志，一边定时请求接口，还能随时敲命令查容器状态。用 tmux 把一个窗口分成三格，就能同时做这三件事。
 
@@ -277,7 +277,7 @@ docker compose ps -a
 
 关闭 tmux 会话不会影响 MiniCMS 的正常运行，因为它的服务由 Docker Compose 启动和管理。
 
-刚才我们在服务器上访问的是 `127.0.0.1:3001`。如果服务器自己能访问接口，Mac 却无法通过域名访问，该从哪里查起？[第 08 章](./08-云服务器网络安全组与防火墙.md)会带你沿着公网请求的路径逐步排查。
+刚才你在 tmux 里切换分屏，边看日志边排查。下一章换用 [Rex](./08-从tmux到Rex-远程会话与AI-Agent.md)，看看怎样接回远程会话，再让 Codex 帮你读日志。
 
 ## 路边资料
 
