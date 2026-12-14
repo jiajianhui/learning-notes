@@ -50,7 +50,7 @@ Mac 上的 Rex App
 
 这次先用方式一登录服务器，安装并检查 Rex Server。第 3 步再换到方式二，在远程会话里启动秒针。
 
-沿用第 04 章的 Ubuntu 服务器和 Mac 上的 SSH 别名 `aliyun`。如果你的别名是 `linux-learning`，把下面的 `aliyun` 换成它。Mac 上已装好 [Rex App](https://www.superlogical.com/rex) 就可以开始。
+开始前，请确保 Mac 已安装 [Rex App](https://www.superlogical.com/rex)，并能通过 SSH 登录 Ubuntu 服务器。下文以 `aliyun` 为 SSH 别名。
 
 ### 1. 从 Mac 登录，确认服务器和账号
 
@@ -71,32 +71,31 @@ whoami
 
 ### 2. 在 Ubuntu 上准备 Rex Server
 
-在刚登录的 **Ubuntu 终端**安装 Rex，再用当前账号启用个人服务。装过 Rex 并启用了服务，可以直接检查下面的 `Linger` 设置。[Rex 官方 Linux 安装说明](https://www.superlogical.com/rex/docs/linux/installation)
+在 **Ubuntu 终端**运行 [Rex 官方安装脚本](https://www.superlogical.com/rex/docs/linux/installation)。如果已经安装过 Rex，跳过这条命令。
 
 ```bash
 curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh
+```
+
+执行以下命令启动个人 Rex Server，开机自启也会自动配置。
+
+```bash
 rex server install
 ```
 
-希望断开 SSH 后秒针还能继续走，Rex Server 就得在你退出登录后继续运行。在 Ubuntu 上检查当前账号的设置：
-
-```bash
-loginctl show-user "$(whoami)" -p Linger
-```
-
-看到 `Linger=yes`，说明 Ubuntu 允许这个账号的个人服务在退出登录后继续运行。如果是 `Linger=no`，执行 `sudo loginctl enable-linger "$(whoami)"`，再查一次。[Rex 远程连接说明](https://www.superlogical.com/rex/docs/linux/remote-access)
-
-输入 `exit` 回到 **Mac**，再执行：
+输入 `exit` 退出 SSH，回到 **Mac 本地终端**，检查 SSH 登录后能否找到服务器上的 `rex` 命令。
 
 ```bash
 ssh aliyun rex version
 ```
 
-看到版本号，说明通过这个别名登录时，能找到服务器上的 `rex` 命令。
+看到 Rex 版本号就可以继续。
 
 ### 3. 在 Mac 的 Rex 里添加阿里云主机
 
-打开 **Rex App**，选择 **Add Remote Host…**，填入 `ssh://aliyun`。Rex 会沿用 Mac 上的 SSH 配置和密钥，连接阿里云上的 Rex Server。已经添加过这台主机，可以直接选中它。
+打开 **Rex App**，选择 **Add Remote Host…**，填入 `ssh://aliyun`。已经添加过这台主机，可以直接选中它。
+
+上一步，你通过 SSH 让服务器执行 `rex version`。这次，Mac 上的 Rex App 会沿用 `aliyun` 的 SSH 配置和密钥，通过 SSH 让服务器运行 `rex` 程序。服务器上的 `rex` 会连接当前账号的 Rex Server。如果 Rex Server 还没运行，`rex` 默认会先启动它。
 
 在**阿里云主机下**新建会话。在新分屏里执行：
 
@@ -122,13 +121,6 @@ echo "$(hostname) PID=$$"
 ```
 
 **主机名和 PID 都与第 3 步一致，就接回了原来的 Shell。** 如果主机名相同但 PID 变了，先看看自己是不是新开了一个分屏，或选到了另一个会话。
-
-<details>
-<summary>学习服务器的内存够用吗？</summary>
-
-**2 核 2 GB 的学习服务器**通常足够做这个秒针实验。安装软件主要占磁盘；打开会话后，tmux 或 Rex Server、Shell 以及里面启动的每个程序才会占用运行资源。在同一台机器上跑数据库、构建 Next.js 或并行启动多个 Agent 时，剩余内存更值得关注。可以在打开会话前后各执行一次 `free -h`，比较 `available`，再用 `top` 看实际消耗 CPU 和内存的进程。
-
-</details>
 
 ### 可选：用 iPhone 接手同一个会话
 
