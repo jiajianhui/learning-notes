@@ -223,10 +223,6 @@ Zellij 与 tmux 解决相近问题，但更强调开箱可见的界面、布局�
 | Session 恢复 | 运行中的 tmux server 保存现场 | 还可序列化已退出 Session 的布局和命令 |
 | Web 访问 | 本身不提供 | 当前版本提供可选 Web Client |
 
-Zellij 的 Session Resurrection 不等于让进程穿越服务器重启。它保存布局与命令，之后重新创建现场；默认会先等待你确认，再重新执行发现的命令。
-
-Zellij 的 Web Client 也不是第一轮服务器练习的公网入口。它默认关闭，并涉及认证、HTTPS 和新的攻击面。
-
 ### Herdr：管理多个 Agent 的终端工作区
 
 Herdr 官方把自己称为 terminal workspace manager。它自己的后台 Server 保管真实终端进程，Client 在终端 App 中显示工作区，离开客户端后，Pane 与 Agent 仍由后台服务管理。
